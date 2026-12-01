@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>AlphaPulse motion</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=block" rel="stylesheet" />
+<style>
+  @font-face { font-family: "Aeonik"; src: url("../../public/fonts/AeonikPro-Medium.woff2") format("woff2"); font-weight: 500; font-display: block; }
+  @font-face { font-family: "Aeonik"; src: url("../../public/fonts/AeonikPro-Bold.woff2") format("woff2"); font-weight: 700; font-display: block; }
+  :root { --bg:#09090b; --panel:#111114; --violet:#8b5cf6; --purple:#a855f7; --pos:#10b981; --mod:#f59e0b; --neg:#ef4444; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); color: #fafafa; font-family: Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  #stage { position: absolute; inset: 0; overflow: hidden; }
+  .grid { position: absolute; inset: -80px; background-image: linear-gradient(rgba(255,255,255,.04) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.04) 1px, transparent 1px); background-size: 40px 40px; }
+  .glow { position: absolute; left: 50%; top: 50%; width: 1500px; height: 900px; transform: translate(-50%,-50%); border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(110,73,255,.38), rgba(139,92,246,.10) 55%, transparent 75%); filter: blur(30px); }
+  .vignette { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,.65) 100%); pointer-events: none; }
+  .layer { position: absolute; inset: 0; }
+  .center { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); }
+  .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+  .heading { font-family: Aeonik, Inter, sans-serif; }
+  .grad { background: linear-gradient(135deg, #8b5cf6 0%, #a855f7 50%, #c084fc 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+
+  /* Pool cards */
+  #cards { perspective: 1400px; }
+  .card { position: absolute; width: 330px; padding: 18px 20px; border-radius: 16px; background: rgba(17,17,20,.86); border: 1px solid rgba(255,255,255,.09);
+    box-shadow: 0 24px 60px -20px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.05); transform-style: preserve-3d; will-change: transform, opacity, filter; }
+  .card .row { display: flex; align-items: center; justify-content: space-between; }
+  .pair { font-weight: 600; font-size: 19px; }
+  .pair span { color: #71717a; font-weight: 500; }
+  .dex { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: #c4b5fd; background: rgba(139,92,246,.12); border: 1px solid rgba(139,92,246,.3); padding: 2px 7px; border-radius: 5px; }
+  .price { font-size: 26px; font-weight: 600; margin-top: 12px; }
+  .chg { font-size: 15px; font-weight: 600; }
+  .liq { margin-top: 14px; height: 6px; border-radius: 4px; background: rgba(255,255,255,.07); overflow: hidden; }
+  .liq i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #8b5cf6, #a855f7); }
+  .meta { margin-top: 10px; font-size: 12px; color: #71717a; display: flex; justify-content: space-between; align-items: center; }
+  .risk { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 6px; border: 1px solid; letter-spacing: .03em; }
+  .risk.low { color: #34d399; background: rgba(16,185,129,.1); border-color: rgba(16,185,129,.3); }
+  .risk.mod { color: #fbbf24; background: rgba(245,158,11,.1); border-color: rgba(245,158,11,.3); }
+  .risk.high { color: #f87171; background: rgba(239,68,68,.12); border-color: rgba(239,68,68,.35); }
+
+  /* Kinetic type */
+  .kicker { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; text-align: center; }
+  .h1 { font-family: Aeonik, Inter, sans-serif; font-weight: 500; font-size: 92px; letter-spacing: -2px; line-height: 1.05; text-shadow: 0 8px 40px rgba(0,0,0,.7); }
+  .h2 { font-size: 34px; color: #a1a1aa; font-weight: 500; letter-spacing: -.3px; }
+  .pill { display: inline-flex; align-items: center; gap: 16px; padding: 18px 34px; border-radius: 999px; font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 40px; letter-spacing: 1px;
+    color: #fecaca; background: rgba(239,68,68,.10); border: 2px solid rgba(239,68,68,.55); box-shadow: 0 0 60px rgba(239,68,68,.28), inset 0 0 30px rgba(239,68,68,.12); }
+  .pill svg { width: 40px; height: 40px; }
+  .tag { display: inline-flex; align-items: center; gap: 12px; padding: 12px 22px; border-radius: 999px; border: 1px solid rgba(255,255,255,.12); background: rgba(17,17,20,.9);
+    font-size: 24px; color: #e4e4e7; font-weight: 500; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--violet); box-shadow: 0 0 14px var(--violet); }
+  .badge { display: inline-flex; align-items: center; gap: 10px; padding: 12px 22px; border-radius: 12px; border: 1px solid rgba(255,255,255,.1); background: rgba(17,17,20,.92);
+    font-size: 24px; font-weight: 600; color: #fafafa; box-shadow: 0 10px 30px -10px rgba(0,0,0,.7); }
+  .badge small { font-family: "JetBrains Mono", monospace; font-size: 15px; color: #a78bfa; font-weight: 600; }
+  .cta { display: inline-flex; align-items: center; gap: 14px; padding: 20px 40px; border-radius: 14px; background: #fff; color: #000; font-weight: 600; font-size: 32px; box-shadow: 0 0 60px rgba(139,92,246,.45); }
+  .ring { position: absolute; left: 50%; top: 50%; border-radius: 50%; border: 2px solid rgba(167,139,250,.8); transform: translate(-50%,-50%); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="grid" id="grid"></div>
+  <div class="glow" id="glow"></div>
+  <div class="layer" id="cards"></div>
+  <svg class="layer" id="wave" viewBox="0 0 1920 1080" width="1920" height="1080">
+    <defs>
+      <linearGradient id="wg" x1="0" x2="1"><stop offset="0" stop-color="#8b5cf6" stop-opacity="0"/><stop offset=".2" stop-color="#a78bfa"/><stop offset=".8" stop-color="#c084fc"/><stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/></linearGradient>
+      <filter id="wglow" x="-10%" y="-50%" width="120%" height="200%"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    </defs>
+    <path id="wavePath" d="" fill="none" stroke="url(#wg)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" filter="url(#wglow)"/>
+  </svg>
+  <div class="layer" id="fx"></div>
+  <div class="layer" id="text"></div>
+  <div class="vignette"></div>
+  <div class="layer" id="fade" style="background:#000;opacity:0"></div>
+</div>
+
+<script>
+const LOGO = `<svg viewBox="0 0 512 512" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><rect width="512" height="512" rx="112" fill="url(#b)"/><rect width="512" height="512" rx="112" fill="url(#s)"/><rect x="2" y="2" width="508" height="508" rx="110" stroke="#fff" stroke-opacity=".14" stroke-width="4" fill="none"/><g transform="translate(13 -4)"><circle cx="392" cy="300" r="62" fill="#C4B5FD" fill-opacity=".16"/><path d="M80 300H156L186 344L240 136L294 384L326 300H340" stroke="url(#f)" stroke-width="42" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="392" cy="300" r="34" fill="#fff"/></g><defs><linearGradient id="b" x1="306" y1="540" x2="414" y2="30" gradientUnits="userSpaceOnUse"><stop stop-color="#2F1791"/><stop offset="1" stop-color="#6E49FF"/></linearGradient><radialGradient id="s" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(150 70) rotate(52) scale(420 320)"><stop stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><linearGradient id="f" x1="80" y1="300" x2="360" y2="300" gradientUnits="userSpaceOnUse"><stop stop-color="#fff"/><stop offset=".55" stop-color="#E9E3FF"/><stop offset="1" stop-color="#A897F7"/></linearGradient></defs></svg>`;
+const WARN = `<svg viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>`;
+
+const P = new URLSearchParams(location.search);
+const SCENE = P.get("scene") || "intro";
+const T = window.__T || {};
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const prog = (t, s, d) => clamp((t - s) / d);
+const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const back = (x) => { const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const $ = (id) => document.getElementById(id);
+const el = (html) => { const d = document.createElement("div"); d.innerHTML = html.trim(); return d.firstElementChild; };
+const set = (node, o, tf, extra = "") => { node.style.opacity = o; node.style.transform = tf; if (extra) node.style.filter = extra; };
+
+// Deterministic pseudo-random
+let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+/* ---------- pulse / noise waveform ---------- */
+function pulsePoints(cx, cy, w, amp) {
+  // flat → small dip → spike up → deep down → recover → flat (like the logo)
+  const k = [[0,0],[.38,0],[.42,.18],[.47,-1],[.53,.95],[.57,0],[.6,0],[1,0]];
+  return k.map(([x, y]) => [cx - w / 2 + x * w, cy + y * amp]);
+}
+function noiseY(x, t) { return Math.sin(x * .031 + t * 3) * 34 + Math.sin(x * .087 + t * 5.3) * 22 + Math.sin(x * .19 + t * 7) * 12; }
+function wavePath(cx, cy, w, amp, mix, t) {
+  const pts = []; const N = 160; const pp = pulsePoints(cx, cy, w, amp);
+  const pulseAt = (x) => { for (let i = 1; i < pp.length; i++) { if (x <= pp[i][0]) { const [x0, y0] = pp[i - 1], [x1, y1] = pp[i]; return y0 + (y1 - y0) * ((x - x0) / (x1 - x0 || 1)); } } return cy; };
+  for (let i = 0; i <= N; i++) { const x = cx - w / 2 + (i / N) * w; const y = (cy + noiseY(x, t)) * (1 - mix) + pulseAt(x) * mix; pts.push([x, y]); }
+  return "M" + pts.map((p) => p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" L");
+}
+function drawPath(d, progress) {
+  const p = $("wavePath"); p.setAttribute("d", d);
+  const len = p.getTotalLength(); p.style.strokeDasharray = `${len}`; p.style.strokeDashoffset = `${len * (1 - progress)}`;
+}
+
+/* ================================== INTRO ================================== */
+const POOLS = [
+  ["TRUMP","USDC","METEORA","$0.8413","+14.19%","low",14,.82],["SICLA","SOL","PUMPSWAP","$0.00179","+431.7%","high",79,.18],
+  ["CLAUDIA","SOL","PUMPSWAP","$0.0146","+104.4%","mod",45,.42],["ZEC","USDC","ORCA","$848.62","+9.52%","low",14,.9],
+  ["KRUSTY","SOL","PUMPSWAP","$0.0000129","-53.29%","high",83,.08],["HYPE","SOL","METEORA","$68.2558","+5.27%","low",27,.7],
+  ["STONK","SOL","METEORA","$0.0414","+34.27%","mod",36,.5],["INFINITE","SOL","PUMPSWAP","$0.000424","+6.22%","mod",57,.24],
+  ["pork","SOL","PUMPSWAP","$0.0000129","-60.29%","high",76,.1],["SPCX","USDC","RAYDIUM CLMM","$137.30","-0.03%","low",7,.78],
+];
+const SLOTS = [[-640,-250,-60],[640,-270,-140],[-760,140,-220],[700,170,-40],[-260,-360,-380],[300,330,-300],[-380,330,-120],[260,-330,-200],[-900,-90,-420],[930,-40,-360]];
+let cardEls = [];
+function buildIntro() {
+  const host = $("cards");
+  cardEls = POOLS.map(([a, q, dex, px, ch, risk, score, liq]) => {
+    const c = el(`<div class="card"><div class="row"><div class="pair">${a} <span>/ ${q}</span></div><div class="dex">${dex}</div></div>
+      <div class="row"><div class="price mono">${px}</div><div class="chg mono" style="color:${ch.startsWith("-") ? "#f87171" : "#34d399"}">${ch}</div></div>
+      <div class="liq"><i style="width:${Math.round(liq * 100)}%"></i></div>
+      <div class="meta"><span class="mono">LIQUIDITY</span><span class="risk ${risk} mono">${score} ${risk === "low" ? "LOW" : risk === "mod" ? "MODERATE" : "HIGH RISK"}</span></div></div>`);
+    c.dataset.risk = risk; c.dataset.score = score; host.appendChild(c); return c;
+  });
+  const tx = $("text");
+  tx.append(
+    el(`<div class="kicker h1" id="lineA" style="top:405px">Thousands of new pools.</div>`),
+    el(`<div class="kicker h2 mono" id="lineB" style="top:530px;color:#c4b5fd">Launching on Solana — every single day.</div>`),
+    el(`<div class="kicker h1" id="lineC" style="top:250px">Most traders fly <span style="color:#f87171">blind.</span></div>`),
+    el(`<div class="kicker" id="pill1" style="top:430px"><div class="pill">${WARN}THIN LIQUIDITY</div></div>`),
+    el(`<div class="kicker" id="pill2" style="top:560px"><div class="pill">${WARN}HIGH SLIPPAGE</div></div>`),
+    el(`<div class="kicker" id="pill3" style="top:690px"><div class="pill">${WARN}HIDDEN RUG RISK</div></div>`),
+    el(`<div class="center" id="logo" style="width:200px;height:200px;top:400px;filter:drop-shadow(0 0 50px rgba(139,92,246,.6))">${LOGO}</div>`),
+    el(`<div class="kicker heading" id="word" style="top:530px;font-size:128px;font-weight:700;letter-spacing:-3px">AlphaPulse</div>`),
+    el(`<div class="kicker h2" id="tagline" style="top:700px;color:#d4d4d8">AI-powered Solana long-tail &amp; <span class="grad" style="font-weight:600">RWA analytics terminal</span></div>`),
+    el(`<div class="kicker" id="built" style="top:775px"><div class="tag"><span class="dot"></span>Built on the CoinGecko On-Chain API</div></div>`),
+    el(`<div class="kicker" id="feats" style="top:860px;display:flex;gap:18px">
+        <div class="tag" id="f1"><span class="mono" style="color:#a78bfa;font-weight:700">100+</span> Solana Pools</div>
+        <div class="tag" id="f2"><span class="dot" style="background:#10b981;box-shadow:0 0 14px #10b981"></span>Real-Time Risk Scoring</div>
+        <div class="tag" id="f3"><span class="dot"></span>On-Chain Proof</div></div>`),
+  );
+  $("fx").append(el(`<div class="ring" id="ring1"></div>`), el(`<div class="ring" id="ring2"></div>`));
+}
+
+function renderIntro(t) {
+  const tMost = T.most, tThin = T.thin, tSlip = T.slippage, tRug = T.rug, tMeet = T.meet, tAI = T.ai, tBuilt = T.built, END = T.end;
+  // background
+  $("glow").style.opacity = String(0.35 + 0.25 * Math.sin(t * 1.3) * 0.5 + (t > tMeet ? 0.35 * easeOut(prog(t, tMeet, 1)) : 0));
+  $("grid").style.transform = `translateY(${(t * 6) % 40}px)`;
+
+  // opening pulse line across the screen, then hidden behind cards; redrawn at the reveal
+  if (t < tMeet) {
+    const draw = easeInOut(prog(t, 0.15, 1.5));
+    const fadeOut = 1 - prog(t, 2.2, 1.2) * 0.85;
+    drawPath(wavePath(960, 540, 2000, 210, 1, t), draw);
+    $("wavePath").style.opacity = String(fadeOut);
+  } else {
+    const p = easeOut(prog(t, tMeet + 0.05, 0.9));
+    drawPath(wavePath(960, 400, 1900, 120, 1, t), p);
+    $("wavePath").style.opacity = String(0.35 * (1 - prog(t, tMeet + 1.2, 1.5)) + 0.0);
+  }
+
+  // cards
+  const exitP = easeInOut(prog(t, tMeet - 0.35, 0.6));
+  cardEls.forEach((c, i) => {
+    const [bx, by, bz] = SLOTS[i];
+    const enter = easeOut(prog(t, 0.9 + i * 0.32, 1.1));
+    const driftX = Math.sin(t * 0.45 + i) * 18, driftY = Math.cos(t * 0.38 + i * 1.7) * 14;
+    const rotY = (bx / 960) * -14 + Math.sin(t * 0.3 + i) * 3, rotX = (by / 540) * 8;
+    const z = bz - (1 - enter) * 900 - exitP * 600;
+    const dim = prog(t, tMost + 0.2, 0.8);
+    const blur = dim * 5 + exitP * 6;
+    const o = enter * (1 - dim * 0.6) * (1 - exitP);
+    c.style.left = `${960 - 165 + bx + driftX}px`; c.style.top = `${540 - 70 + by + driftY}px`;
+    set(c, o, `translateZ(${z}px) rotateY(${rotY}deg) rotateX(${rotX}deg)`, `blur(${blur.toFixed(2)}px)`);
+    // risk badges flip to HIGH as the risks are named
+    const flipAt = [tThin, tSlip, tRug][i % 3] + 0.15 * Math.floor(i / 3);
+    const badge = c.querySelector(".risk");
+    if (t >= flipAt && c.dataset.risk !== "high") { badge.className = "risk high mono"; badge.textContent = `${Math.min(97, Number(c.dataset.score) + 40)} HIGH RISK`; }
+    else if (t < flipAt) { const r = c.dataset.risk; badge.className = `risk ${r} mono`; badge.textContent = `${c.dataset.score} ${r === "low" ? "LOW" : r === "mod" ? "MODERATE" : "HIGH RISK"}`; }
+  });
+
+  // kinetic lines
+  const a = easeOut(prog(t, T.thousands - 0.1, 0.6)) * (1 - prog(t, tMost - 0.4, 0.4));
+  set($("lineA"), a, `translateX(-50%) translateY(${(1 - easeOut(prog(t, T.thousands - 0.1, 0.6))) * 30}px)`, `blur(${(1 - a) * 6}px)`);
+  const b = easeOut(prog(t, T.launch - 0.2, 0.6)) * (1 - prog(t, tMost - 0.4, 0.4));
+  set($("lineB"), b, `translateX(-50%) translateY(${(1 - easeOut(prog(t, T.launch - 0.2, 0.6))) * 20}px)`);
+  const c = easeOut(prog(t, tMost, 0.5)) * (1 - prog(t, tMeet - 0.4, 0.35));
+  set($("lineC"), c, `translateX(-50%) scale(${0.94 + 0.06 * easeOut(prog(t, tMost, 0.5))})`, `blur(${(1 - c) * 5}px)`);
+  [["pill1", tThin], ["pill2", tSlip], ["pill3", tRug]].forEach(([id, at], i) => {
+    const p = prog(t, at - 0.05, 0.45);
+    const out = prog(t, tMeet - 0.4, 0.35);
+    const shake = p > 0 && p < 1 ? Math.sin(t * 60) * (1 - p) * 6 : 0;
+    set($(id), clamp(p * 1.6) * (1 - out), `translateX(calc(-50% + ${shake}px)) scale(${0.6 + 0.4 * back(p)})`);
+  });
+
+  // reveal
+  const lp = prog(t, tMeet - 0.05, 0.75);
+  set($("logo"), clamp(lp * 1.5), `translate(-50%,-50%) scale(${0.4 + 0.6 * back(lp)}) rotate(${(1 - easeOut(lp)) * -12}deg)`);
+  const wp = easeOut(prog(t, tMeet + 0.35, 0.7));
+  $("word").style.clipPath = `inset(0 ${100 - wp * 100}% 0 0)`;
+  set($("word"), wp > 0 ? 1 : 0, `translateX(-50%) translateY(${(1 - wp) * 16}px)`);
+  const tg = easeOut(prog(t, tAI - 0.2, 0.7));
+  set($("tagline"), tg, `translateX(-50%) translateY(${(1 - tg) * 24}px)`);
+  const bt = easeOut(prog(t, tBuilt - 0.1, 0.6));
+  set($("built"), bt, `translateX(-50%) translateY(${(1 - bt) * 18}px)`);
+  const fs = prog(t, END - 2.6, 0.01) > 0;
+  ["f1", "f2", "f3"].forEach((id, i) => { const p = easeOut(prog(t, END - 2.7 + i * 0.35, 0.55)); set($(id), p, `translateY(${(1 - p) * 20}px)`); });
+  $("feats").style.opacity = fs ? 1 : 0;
+  // rings on reveal
+  [["ring1", 0], ["ring2", 0.25]].forEach(([id, d]) => {
+    const p = prog(t, tMeet + d, 1.4);
+    const r = 120 + easeOut(p) * 900;
+    Object.assign($(id).style, { width: `${r}px`, height: `${r}px`, top: "400px", opacity: String((p > 0 && p < 1 ? 1 - p : 0) * 0.8) });
+  });
+  $("fade").style.opacity = String(1 - prog(t, 0, 0.5));
+}
+
+/* ================================== OUTRO ================================== */
+function buildOutro() {
+  const tx = $("text");
+  const url = T.url ? `<div class="mono" style="margin-top:18px;font-size:24px;color:#c4b5fd">${T.url}</div>` : `<div style="margin-top:16px;font-size:22px;color:#a1a1aa">Live demo &amp; GitHub — links below</div>`;
+  tx.append(
+    el(`<div class="kicker" id="lock" style="top:105px;display:flex;align-items:center;gap:28px">
+          <div style="width:128px;height:128px;filter:drop-shadow(0 0 40px rgba(139,92,246,.55))">${LOGO}</div>
+          <div class="heading" style="font-size:104px;font-weight:700;letter-spacing:-3px">AlphaPulse</div></div>`),
+    el(`<div class="kicker" id="stack" style="top:292px;display:flex;gap:16px">
+          <div class="badge" id="b1">Next.js <small>16</small></div><div class="badge" id="b2">TypeScript</div><div class="badge" id="b3">Solana <small>web3.js</small></div>
+          <div class="badge" id="b4">CoinGecko <small>API</small></div><div class="badge" id="b5">Alchemy <small>RPC</small></div><div class="badge" id="b6">OpenAI</div></div>`),
+    el(`<div class="kicker h2" id="tag" style="top:588px;font-size:40px;color:#e4e4e7">Raw on-chain noise <span style="color:#71717a">→</span> <span class="grad" style="font-weight:600">actionable risk intelligence</span></div>`),
+    el(`<div class="kicker" id="cta" style="top:680px;text-align:center"><div class="cta">Try the live demo <span style="font-size:30px">→</span></div>${url}</div>`),
+    el(`<div class="kicker" id="pw" style="top:842px;display:flex;gap:16px">
+          <div class="tag"><span class="dot"></span>Powered by CoinGecko API</div>
+          <div class="tag"><span class="dot" style="background:#14f195;box-shadow:0 0 14px #14f195"></span>Built on Solana</div></div>`),
+  );
+  $("fx").append(el(`<div class="ring" id="ring1"></div>`), el(`<div class="ring" id="ring2"></div>`));
+}
+
+function renderOutro(t) {
+  const END = T.end;
+  $("glow").style.opacity = String(0.55 + 0.15 * Math.sin(t * 1.2));
+  $("grid").style.transform = `translateY(${(t * 6) % 40}px)`;
+  const lk = prog(t, 0.2, 0.9);
+  set($("lock"), clamp(lk * 1.4), `translateX(-50%) scale(${0.85 + 0.15 * back(lk)})`);
+  const times = [T.next, T.typescript, T.solana, T.coingecko, T.coingecko + 0.4, T.coingecko + 0.75];
+  ["b1", "b2", "b3", "b4", "b5", "b6"].forEach((id, i) => { const p = prog(t, times[i] - 0.1, 0.45); set($(id), clamp(p * 1.5), `translateY(${(1 - back(p)) * 26}px)`); });
+  $("stack").style.opacity = 1;
+  // noise → pulse
+  const drawP = easeOut(prog(t, T.turns - 0.4, 0.9));
+  const mix = easeInOut(prog(t, T.noise, T.intelligence + 0.4 - T.noise));
+  drawPath(wavePath(960, 468, 1500, 86, mix, t), drawP);
+  $("wavePath").style.opacity = "1";
+  const tg = easeOut(prog(t, T.turns, 0.7));
+  set($("tag"), tg, `translateX(-50%) translateY(${(1 - tg) * 20}px)`);
+  const ct = prog(t, T.try - 0.15, 0.55);
+  set($("cta"), clamp(ct * 1.5), `translateX(-50%) scale(${0.8 + 0.2 * back(ct)})`);
+  const pw = easeOut(prog(t, T.try + 0.6, 0.6));
+  set($("pw"), pw, `translateX(-50%) translateY(${(1 - pw) * 16}px)`);
+  [["ring1", T.try], ["ring2", T.try + 0.3]].forEach(([id, s]) => {
+    const p = prog(t, s, 1.6); const r = 100 + easeOut(p) * 1000;
+    Object.assign($(id).style, { width: `${r}px`, height: `${r}px`, top: "720px", opacity: String((p > 0 && p < 1 ? 1 - p : 0) * 0.6) });
+  });
+  $("fade").style.opacity = String(Math.max(1 - prog(t, 0, 0.5), prog(t, END - 1.1, 1.1)));
+}
+
+window.renderAt = SCENE === "intro" ? renderIntro : renderOutro;
+(SCENE === "intro" ? buildIntro : buildOutro)();
+window.__ready = document.fonts.ready.then(() => { window.renderAt(0); return true; });
+</script>
+</body>
+</html>

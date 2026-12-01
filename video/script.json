@@ -1,0 +1,22 @@
+[
+  {
+    "id": "hook",
+    "text": "Every day, thousands of new long-tail tokens and DEX pools launch on Solana. Most traders fly blind \u2014 chasing momentum without seeing thin liquidity, high slippage, or hidden rug risk. Meet AlphaPulse: an AI-powered Solana long-tail and RWA analytics terminal, built on CoinGecko's on-chain API."
+  },
+  {
+    "id": "screener",
+    "text": "On the main Screener, AlphaPulse tracks over one hundred live trending and newly listed Solana pools across Raydium, Orca, Meteora, PumpSwap and more. At a glance, traders see real-time price action, twenty-four-hour volume, pool liquidity depth, and our deterministic zero-to-one-hundred Risk Score. Clicking Inspect on any pair \u2014 like TRUMP over USDC on Meteora \u2014 reveals exact one-thousand and ten-thousand dollar price impact, a five-factor risk breakdown, and an instant AI market analysis."
+  },
+  {
+    "id": "rwa",
+    "text": "Beyond meme and DEX pairs, AlphaPulse bridges traditional markets in the RWA and Stocks tracker. Here, users benchmark tokenized treasuries, gold, and real-world assets directly against Bitcoin and Solana \u2014 complete with seven-day sparklines, volatility tiers, and deep AI drawdown and liquidity analysis."
+  },
+  {
+    "id": "scanner",
+    "text": "Finally, our Wallet Long-Tail Exposure Scanner lets any user connect their Phantom wallet, or paste a public Solana address. AlphaPulse reads SPL balances over Alchemy RPC, prices every mint through CoinGecko's on-chain multi-token endpoint, and calculates exact exposure to thin, high-risk long-tail assets \u2014 alongside a full AI portfolio verdict. Traders can even bookmark risky tokens, and commit a SHA-256 digest of their watchlist directly onto Solana Devnet, through the SPL Memo program."
+  },
+  {
+    "id": "outro",
+    "text": "Built with Next.js, TypeScript, Solana web3, and the CoinGecko API. AlphaPulse turns raw on-chain noise into actionable risk intelligence. Try the live demo today."
+  }
+]
