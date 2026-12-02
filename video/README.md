@@ -1,17 +1,22 @@
 # AlphaPulse demo video
 
-A 2:29 hackathon / ad video built entirely from code. It has an AI voiceover, motion-graphics intro and outro, live screen recordings of the real app, burned-in captions and a synthesized music bed.
+A 2:35 hackathon / ad video built entirely from code. It has an AI voiceover, motion-graphics intro and outro, live screen recordings of the real app, burned-in captions and a synthesized music bed.
 
 **Output:** `video/out/AlphaPulse-demo.mp4` (1080p30, H.264/AAC, −14 LUFS), plus `AlphaPulse-demo-no-music.mp4` and `captions.srt`.
 
 | Time | Scene | Source |
 | --- | --- | --- |
 | 0:00 | Hook & logo reveal | `scenes/motion.html` (intro) |
-| 0:21 | Pool Screener → TRUMP/USDC inspect, 7D chart, impact, risk bars, AI | live recording |
-| 0:55 | RWA & Stocks → spread card, sparklines, Quant modal (30D/1Y), AI | live recording |
-| 1:22 | Wallet Scanner → connect, scan, exposure, AI portfolio, bookmark, real Devnet memo commit | live recording |
-| 1:57 | Solana Explorer → the confirmed `ALPHAPULSE_WATCHLIST:<sha256>` memo | live recording |
-| 2:06 | Tech stack, noise→pulse, CTA | `scenes/motion.html` (outro) |
+| 0:21 | **Chapter 1 — Pool Screener** card | `scenes/motion.html` (chapter) |
+| 0:25 | Screener → Inspect TRUMP/USDC → full token page: 7D chart, impact, risk bars, AI | live recording |
+| 0:55 | **Chapter 2 — RWA & Tokenized Stocks** card | `scenes/motion.html` (chapter) |
+| 1:00 | RWA → Quant full asset page: 30D/1Y charts, AI, then the bridge "every asset opens as a full-page terminal…" | live recording |
+| 1:31 | **Chapter 3 — Wallet & On-Chain Proof** card | `scenes/motion.html` (chapter) |
+| 1:36 | Wallet Scanner → connect, scan, exposure, AI portfolio, bookmark, real Devnet memo commit | live recording |
+| 2:09 | Solana Explorer: "And here's the proof…", the confirmed `ALPHAPULSE_WATCHLIST:<sha256>` memo | live recording |
+| 2:17 | Tech stack, noise→pulse, CTA | `scenes/motion.html` (outro) |
+
+**Pacing:** sections change with push-slide transitions. Every visual moment is narrated, and `build.mjs` warns if any pause between voice lines exceeds 1.6s.
 
 ## Re-render
 

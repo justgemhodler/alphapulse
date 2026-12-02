@@ -44,3 +44,6 @@ next-env.d.ts
 # video production (renders + caches are regenerable)
 /video/.cache/
 /video/out/
+
+# server-side watchlist store (WATCHLIST_DATA_DIR)
+/.data/

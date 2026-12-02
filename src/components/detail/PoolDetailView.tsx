@@ -154,7 +154,7 @@ export function PoolDetailView({ address }: { address: string }) {
         tier={pool.risk.tier}
         pills={
           <>
-            <DexBadge label={pool.dexLabel} />
+            <DexBadge label={pool.dexLabel} dexId={pool.dexId} full />
             <Pill tone="zinc">Solana</Pill>
             {pool.sources.includes("trending") && <Pill>Trending</Pill>}
             {pool.sources.includes("new") && <Pill tone="emerald">New listing</Pill>}
@@ -168,6 +168,7 @@ export function PoolDetailView({ address }: { address: string }) {
           { label: "Solscan", href: solscanAccountUrl(pool.address) },
           ...(i?.websites[0] ? [{ label: "Website", href: i.websites[0] }] : []),
         ]}
+        socials={i?.socials}
         watchButton={
           <WatchButton watched={watched} onToggle={() => toggle({ mint: pool.baseToken.address, symbol: pool.baseToken.symbol, name: pool.baseToken.name, imageUrl: pool.baseToken.imageUrl })} />
         }

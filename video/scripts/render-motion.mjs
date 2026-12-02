@@ -8,11 +8,24 @@ import { VIDEO_ROOT, wordAt, voDuration } from "./lib/vo.mjs";
 
 const FPS = 30;
 export const INTRO = { offset: 0.6, duration: 22 };
-export const OUTRO = { offset: 0.8, duration: 22 };
+export const OUTRO = { offset: 0.8, duration: 17.5 };
 const CLIPS = path.join(VIDEO_ROOT, ".cache", "clips");
 fs.mkdirSync(CLIPS, { recursive: true });
 
+/** Chapter transition cards: VO line, card length = VO + lead + tail. */
+export const CHAPTERS = {
+  chapter1: { vo: "ch1", step: 1, title: "Pool Screener", subtitle: "Real-time risk scoring for 100+ Solana DEX pools" },
+  chapter2: { vo: "ch2", step: 2, title: "RWA &amp; Tokenized Stocks", subtitle: "Real-world assets benchmarked against BTC &amp; SOL" },
+  chapter3: { vo: "ch3", step: 3, title: "Wallet &amp; On-Chain Proof", subtitle: "Audit long-tail exposure · commit proofs to Solana Devnet" },
+};
+export const CHAPTER_VO_OFFSET = 0.35;
+const chapterDuration = (scene) => Math.round((voDuration(CHAPTERS[scene].vo) + CHAPTER_VO_OFFSET + 0.75) * 10) / 10;
+
 function timings(scene) {
+  if (CHAPTERS[scene]) {
+    const c = CHAPTERS[scene];
+    return { step: c.step, title: c.title, subtitle: c.subtitle, end: chapterDuration(scene) };
+  }
   if (scene === "intro") {
     const o = INTRO.offset;
     const w = (re, n = 0) => wordAt("hook", re, n) + o;
@@ -46,8 +59,8 @@ function timings(scene) {
 }
 
 async function render(scene) {
-  const cfg = scene === "intro" ? INTRO : OUTRO;
-  const vo = voDuration(scene === "intro" ? "hook" : "outro");
+  const cfg = CHAPTERS[scene] ? { offset: CHAPTER_VO_OFFSET, duration: chapterDuration(scene) } : scene === "intro" ? INTRO : OUTRO;
+  const vo = voDuration(CHAPTERS[scene] ? CHAPTERS[scene].vo : scene === "intro" ? "hook" : "outro");
   if (vo + cfg.offset > cfg.duration) console.warn(`  ⚠ ${scene}: voiceover (${vo.toFixed(1)}s) overruns the scene`);
   const T = timings(scene);
   const framesDir = path.join(VIDEO_ROOT, ".cache", `frames-${scene}`);
@@ -75,5 +88,5 @@ async function render(scene) {
   console.log(`${scene} clip: ${cfg.duration}s → ${path.relative(VIDEO_ROOT, out)}`);
 }
 
-const scenes = process.argv.slice(2).length ? process.argv.slice(2) : ["intro", "outro"];
+const scenes = process.argv.slice(2).length ? process.argv.slice(2) : ["intro", "chapter1", "chapter2", "chapter3", "outro"];
 for (const s of scenes) await render(s);

@@ -8,6 +8,7 @@ import { VIDEO_ROOT, voDuration } from "./lib/vo.mjs";
 
 const APP = process.env.APP_URL || "http://localhost:3470";
 const OFF = 1.0; // voiceover starts 1s into each app scene
+export const RWA_BRIDGE_AT = 20.9; // RWA bridge narration start (clip seconds) — keep in sync with build.mjs
 const CACHE = path.join(VIDEO_ROOT, ".cache");
 const CLIPS = path.join(CACHE, "clips");
 fs.mkdirSync(CLIPS, { recursive: true });
@@ -37,6 +38,24 @@ async function newPage() {
 const at = (rec, voTime) => rec.at(voTime + OFF);
 const studio = (page, fn, arg) => page.evaluate(fn, arg);
 const noSkeleton = (page, sel) => page.waitForFunction((s) => document.querySelector(s) && !document.querySelector(`${s} .skeleton`), sel, { timeout: 60_000 });
+
+// ---- detail page helpers -----------------------------------------------------------------------
+const aiCardSrc = `() => [...document.querySelectorAll("span")].find((x) => x.textContent === "AI Analysis")?.closest(".rounded-xl")`;
+/** Wait (cut) until the full detail page shows its chart and a finished AI analysis. */
+async function detailReady(page, rec) {
+  await rec.cut(async () => {
+    await page.waitForSelector("[data-chart-panel] svg[role='img']", { timeout: 60_000 });
+    await page.waitForFunction(`(() => { const c = (${aiCardSrc})(); return c && /confidence|AI analysis unavailable/i.test(c.textContent || ""); })()`, null, { timeout: 120_000 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await sleep(400);
+  });
+}
+async function chartReady(page, rec) {
+  await rec.cut(async () => {
+    await page.waitForFunction(() => !document.querySelector("[data-chart-panel] .skeleton"), null, { timeout: 60_000 });
+    await sleep(250);
+  });
+}
 
 // ---- Scene: Screener ---------------------------------------------------------------------------
 async function screener() {
@@ -92,55 +111,35 @@ async function screener() {
   await sleep(400);
   const trumpRow = page.locator("#screener tbody tr").filter({ hasText: "METEORA" }).filter({ hasText: "USDC" }).filter({ hasText: "TRUMP" }).first();
   await at(rec, 19.6);
-  await clickOn(page, trumpRow.getByRole("button", { name: "Inspect" }), { steps: 30 });
+  await clickOn(page, trumpRow.getByRole("link", { name: "Inspect" }), { steps: 30 });
+  await detailReady(page, rec);
 
-  const dialog = '[aria-labelledby="token-modal-title"]';
-  const scroller = `${dialog} .overflow-y-auto`;
-  await rec.cut(async () => {
-    await page.waitForSelector(`${dialog} svg[role="img"]`, { timeout: 60_000 });
-    await page.waitForFunction((d) => /confidence|AI analysis unavailable/.test(document.querySelector(d)?.textContent ?? ""), dialog, { timeout: 90_000 });
-    await sleep(300);
-  });
+  await at(rec, 21.3);
+  await clickOn(page, page.locator("[data-chart-panel]").getByRole("tab", { name: "7D" }), { steps: 22 });
+  await chartReady(page, rec);
 
-  await at(rec, 21.4);
-  await clickOn(page, page.locator(dialog).getByRole("tab", { name: "7D" }), { steps: 22 });
-  await rec.cut(async () => {
-    await page.waitForFunction((d) => !document.querySelector(`${d} .skeleton.h-\\[190px\\]`), dialog, { timeout: 60_000 });
-    await sleep(250);
+  await at(rec, 22.3);
+  await smoothScroll(page, { top: 300, duration: 900 });
+  await studio(page, () => {
+    const card = document.querySelector("[data-risk-breakdown]")?.closest("section");
+    window.__studio.highlight(document.querySelector("[data-risk-callouts]"));
+    window.__studio.zoom("main", card, 1.12);
   });
-  await at(rec, 22.4);
-  await studio(page, () => window.__studio.zoom('[aria-labelledby="token-modal-title"]', '[aria-labelledby="token-modal-title"] .card', 1.1));
-  await at(rec, 23.0);
-  await page.evaluate((s) => {
-    const el = document.querySelector(s);
-    const chips = [...el.querySelectorAll("span")].find((x) => x.textContent?.startsWith("$1K impact"));
-    chips?.parentElement && window.__studio.highlight(chips.parentElement);
-  }, scroller);
-  await page.evaluate((s) => {
-    const el = document.querySelector(s);
-    const chips = el.querySelector(".__hl");
-    if (chips) el.scrollTo({ top: chips.offsetTop - 420, behavior: "smooth" });
-  }, scroller);
+  await hoverOn(page, page.locator("[data-risk-callouts]"));
   await at(rec, 25.6);
-  await studio(page, () => window.__studio.clearHighlights());
-  await page.evaluate((s) => {
-    const el = document.querySelector(s);
-    const label = [...el.querySelectorAll(".stat-label")].find((x) => x.textContent?.includes("Risk score breakdown"));
-    if (label) {
-      window.__studio.highlight(label.parentElement);
-      el.scrollTo({ top: label.parentElement.offsetTop - 300, behavior: "smooth" });
-    }
-  }, scroller);
-  await at(rec, 27.4);
-  await studio(page, () => window.__studio.clearHighlights());
-  await page.evaluate((s) => {
-    const el = document.querySelector(s);
-    const ai = [...el.querySelectorAll("span")].find((x) => x.textContent === "AI Analysis")?.closest(".rounded-xl");
-    if (ai) {
-      el.scrollTo({ top: ai.offsetTop - 120, behavior: "smooth" });
-      window.__studio.highlight(ai);
-    }
-  }, scroller);
+  await studio(page, () => {
+    window.__studio.clearHighlights();
+    window.__studio.highlight(document.querySelector("[data-risk-breakdown]"));
+  });
+  await hoverOn(page, page.locator("[data-risk-breakdown]"));
+  await at(rec, 27.3);
+  await studio(page, () => {
+    window.__studio.clearHighlights();
+    window.__studio.zoom("main", null, 1);
+  });
+  await sleep(600);
+  await page.evaluate(`window.__studio.highlight((${aiCardSrc})())`);
+  await hoverOn(page, page.locator("text=AI Analysis").first());
   await at(rec, 31.6);
   await rec.stop();
   const d = rec.encode(path.join(CLIPS, "screener.mp4"), voDuration("screener") + OFF + 1.5);
@@ -184,39 +183,58 @@ async function rwa() {
   await studio(page, () => window.__studio.clearHighlights());
   await hoverOn(page, rows.nth(2).locator("td").nth(7));
   await at(rec, 16.3);
-  await clickOn(page, rows.filter({ hasText: "Quant" }).first().locator("td").nth(1), { steps: 26 });
+  await clickOn(page, rows.filter({ hasText: "Quant" }).first().getByRole("link"), { steps: 26 });
+  await detailReady(page, rec);
 
-  const dialog = '[aria-labelledby="rwa-modal-title"]';
-  const scroller = `${dialog} .overflow-y-auto`;
-  await rec.cut(async () => {
-    await page.waitForSelector(`${dialog} svg[role="img"]`, { timeout: 60_000 });
-    await page.waitForFunction((d) => /confidence|AI analysis unavailable/.test(document.querySelector(d)?.textContent ?? ""), dialog, { timeout: 90_000 });
-    await sleep(300);
+  await at(rec, 17.3);
+  await clickOn(page, page.locator("[data-chart-panel]").getByRole("tab", { name: "30D" }), { steps: 20 });
+  await chartReady(page, rec);
+  await at(rec, 18.5);
+  await clickOn(page, page.locator("[data-chart-panel]").getByRole("tab", { name: "1Y" }), { steps: 16 });
+  await chartReady(page, rec);
+  // Sweep the crosshair across the chart for the hover tooltip.
+  const chartBox = await page.locator("[data-chart-panel] svg[role='img']").boundingBox();
+  if (chartBox) {
+    await page.mouse.move(chartBox.x + chartBox.width * 0.25, chartBox.y + chartBox.height * 0.5, { steps: 14 });
+    await page.mouse.move(chartBox.x + chartBox.width * 0.85, chartBox.y + chartBox.height * 0.5, { steps: 40 });
+  }
+  await at(rec, 18.6 + 0.6);
+  await page.evaluate(`window.__studio.highlight((${aiCardSrc})())`);
+  await hoverOn(page, page.locator("text=AI Analysis").first());
+
+  // Bridge narration ("Every asset opens as a full-page terminal…") starts at clip t = RWA_BRIDGE_AT.
+  const B = RWA_BRIDGE_AT - OFF; // convert to at()'s voiceover clock
+  await at(rec, B + 0.2);
+  await studio(page, () => window.__studio.clearHighlights());
+  await page.mouse.move(960, 620, { steps: 24 });
+  await at(rec, B + 3.9); // "price charts from 24 hours to one year"
+  await studio(page, () => window.__studio.highlight("[data-chart-panel]"));
+  await clickOn(page, page.locator("[data-chart-panel]").getByRole("tab", { name: "24H" }), { steps: 18 });
+  await chartReady(page, rec);
+  await at(rec, B + 5.3);
+  await clickOn(page, page.locator("[data-chart-panel]").getByRole("tab", { name: "1Y" }), { steps: 14 });
+  await chartReady(page, rec);
+  await at(rec, B + 6.2); // "key market stats"
+  await studio(page, () => {
+    window.__studio.clearHighlights();
+    const stats = [...document.querySelectorAll("h2")].find((h) => h.textContent === "Market Stats")?.closest("section");
+    window.__studio.highlight(stats);
   });
-  const waitChart = () =>
-    rec.cut(async () => {
-      await page.waitForFunction((d) => !document.querySelector(`${d} .skeleton.h-\\[190px\\]`), dialog, { timeout: 60_000 });
-      await sleep(250);
-    });
-  await at(rec, 17.4);
-  await clickOn(page, page.locator(dialog).getByRole("tab", { name: "30D" }), { steps: 20 });
-  await waitChart();
-  await at(rec, 18.6);
-  await clickOn(page, page.locator(dialog).getByRole("tab", { name: "1Y" }), { steps: 16 });
-  await waitChart();
-  await at(rec, 19.6);
-  await page.evaluate((s) => {
-    const el = document.querySelector(s);
-    const ai = [...el.querySelectorAll("span")].find((x) => x.textContent === "AI Analysis")?.closest(".rounded-xl");
-    if (ai) {
-      el.scrollTo({ top: ai.offsetTop - 110, behavior: "smooth" });
-      window.__studio.highlight(ai);
+  await hoverOn(page, page.locator("h2", { hasText: "Market Stats" }));
+  await at(rec, B + 7.6); // "a complete AI risk verdict"
+  await studio(page, () => window.__studio.clearHighlights());
+  await page.evaluate(() => {
+    const verdict = [...document.querySelectorAll("div")].find((d) => d.className.includes("rounded-lg") && d.textContent?.trim().startsWith("Verdict:"));
+    if (verdict) {
+      const y = verdict.getBoundingClientRect().top + window.scrollY - window.innerHeight * 0.55;
+      window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+      setTimeout(() => window.__studio.highlight(verdict), 500);
     }
-  }, scroller);
-  await page.mouse.move(1500, 980, { steps: 20 });
-  await at(rec, 25.0);
+  });
+  await page.mouse.move(1500, 900, { steps: 20 });
+  await at(rec, B + 10.0);
   await rec.stop();
-  const d = rec.encode(path.join(CLIPS, "rwa.mp4"), voDuration("rwa") + OFF + 1.5);
+  const d = rec.encode(path.join(CLIPS, "rwa.mp4"), RWA_BRIDGE_AT + voDuration("rwa_bridge") + 0.8);
   console.log(`rwa clip: ${d.toFixed(2)}s`);
   await page.context().close();
 }
@@ -334,13 +352,13 @@ async function proof() {
   await sleep(1200);
   const rec = new Recorder(page, path.join(CACHE, "frames-proof"));
   await rec.start();
-  await rec.at(0.6);
+  await rec.at(2.0); // "confirmed on Solana Devnet"
   await page.evaluate(() => {
     const rows = [...document.querySelectorAll("tr")];
     const status = rows.find((r) => /^Status/.test(r.textContent ?? ""));
     if (status) window.__studio.highlight(status);
   });
-  await rec.at(2.2);
+  await rec.at(3.5); // "with the watchlist hash stored on-chain"
   await page.evaluate(() => {
     window.__studio.clearHighlights();
     const memo = [...document.querySelectorAll("td, div, pre, span")].filter((el) => /ALPHAPULSE_WATCHLIST/.test(el.textContent ?? "")).sort((a, b) => a.textContent.length - b.textContent.length)[0];
@@ -350,9 +368,9 @@ async function proof() {
       setTimeout(() => window.__studio.zoom(document.body, memo.closest("tr") ?? memo, 1.55), 1300);
     }
   });
-  await rec.at(7.6);
+  await rec.at(8.6);
   await rec.stop();
-  const d = rec.encode(path.join(CLIPS, "proof.mp4"), 7.6);
+  const d = rec.encode(path.join(CLIPS, "proof.mp4"), 8.6);
   console.log(`proof clip: ${d.toFixed(2)}s (tx ${sig.slice(0, 10)}…)`);
   await page.context().close();
 }

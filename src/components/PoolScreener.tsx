@@ -5,7 +5,8 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Bookmark, BookmarkCheck, Flame, RefreshCw, Search, Sparkle, Sparkles } from "lucide-react";
 import type { CacheStatus, SolanaPool } from "@/lib/coingecko";
 import { changeColor, cn, formatPct, formatPrice, formatUsdCompact } from "@/lib/utils";
-import { CacheBadge, DexBadge, EmptyState, RiskBadge, TokenAvatar } from "./ui";
+import { CacheBadge, DexBadge, EmptyState, RiskBadge, RoundLogo, TokenAvatar } from "./ui";
+import { compactAge, dexMeta } from "@/lib/brand";
 import { useWatchlist } from "./WatchlistProvider";
 import { Pagination, usePagination } from "./Pagination";
 
@@ -67,8 +68,12 @@ export function PoolScreener({
   onRefresh: () => void;
 }) {
   const { has, toggle } = useWatchlist();
+  // Wall-clock for pool ages; rows only render client-side after data loads.
+  const [now] = useState(() => (typeof window === "undefined" ? 0 : Date.now()));
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
+  /** Provider filter, keyed by the DEX family short name ("Pump.fun", "Raydium"…); null = all. */
+  const [provider, setProvider] = useState<string | null>(null);
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" } | null>({ key: "volume", dir: "desc" });
 
   const counts = useMemo(
@@ -81,19 +86,39 @@ export function PoolScreener({
     [pools],
   );
 
+  // Providers present in the current tab, with counts (most pools first).
+  const providers = useMemo(() => {
+    const inTab = pools.filter((p) => filter === "all" || (filter === "trending" ? p.sources.includes("trending") : filter === "new" ? p.sources.includes("new") : p.risk.tier === "HIGH"));
+    const map = new Map<string, { short: string; logo: string | null; count: number }>();
+    for (const p of inTab) {
+      const m = dexMeta(p.dexId);
+      const cur = map.get(m.short);
+      if (cur) cur.count += 1;
+      else map.set(m.short, { short: m.short, logo: m.logo, count: 1 });
+    }
+    return [...map.values()].sort((a, b) => b.count - a.count);
+  }, [pools, filter]);
+
   const rows = useMemo(() => {
+    const norm = (v: string) => v.toLowerCase().replace(/[\s._-]+/g, "");
     const q = query.trim().toLowerCase();
+    const nq = norm(q);
     let list = pools.filter((p) => {
       if (filter === "trending" && !p.sources.includes("trending")) return false;
       if (filter === "new" && !p.sources.includes("new")) return false;
       if (filter === "high-risk" && p.risk.tier !== "HIGH") return false;
+      const meta = dexMeta(p.dexId);
+      if (provider && meta.short !== provider) return false;
       if (!q) return true;
       return (
         p.baseToken.symbol.toLowerCase().includes(q) ||
         p.baseToken.name.toLowerCase().includes(q) ||
         p.quoteSymbol.toLowerCase().includes(q) ||
-        p.dexLabel.toLowerCase().includes(q) ||
-        p.baseToken.address.toLowerCase() === q
+        p.baseToken.address.toLowerCase() === q ||
+        // provider search: "pump.fun", "pumpfun", "raydium clmm", "meteora", "orca"…
+        norm(p.dexId).includes(nq) ||
+        norm(meta.name).includes(nq) ||
+        norm(meta.short).includes(nq)
       );
     });
     if (sort) {
@@ -108,7 +133,7 @@ export function PoolScreener({
       });
     }
     return list;
-  }, [pools, filter, query, sort]);
+  }, [pools, filter, query, sort, provider]);
 
   const pager = usePagination(rows, 25);
 
@@ -146,7 +171,7 @@ export function PoolScreener({
                 setQuery(e.target.value);
                 pager.setPage(1);
               }}
-              placeholder="Search symbol, name or DEX…"
+              placeholder="Search token, symbol or provider (pump.fun, Raydium…)"
               className="input pl-9"
               aria-label="Search pools"
             />
@@ -157,6 +182,49 @@ export function PoolScreener({
           </button>
         </div>
       </div>
+
+      {/* Provider filter (DEX / launchpad) */}
+      {providers.length > 0 && (
+        <div className="flex items-center gap-2 overflow-x-auto border-b border-white/[0.08] px-4 py-2.5" role="group" aria-label="Filter by provider">
+          <span className="stat-label shrink-0 pr-1">Provider</span>
+          <button
+            type="button"
+            aria-pressed={provider === null}
+            onClick={() => {
+              setProvider(null);
+              pager.setPage(1);
+            }}
+            className={cn(
+              "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+              provider === null ? "border-white bg-white text-black" : "border-white/[0.08] bg-white/[0.02] text-zinc-300 hover:border-white/20 hover:text-white",
+            )}
+          >
+            All
+          </button>
+          {providers.map((p) => {
+            const active = provider === p.short;
+            return (
+              <button
+                key={p.short}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setProvider(active ? null : p.short);
+                  pager.setPage(1);
+                }}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-full border py-1 pl-1 pr-3 text-xs font-medium transition-colors",
+                  active ? "border-violet-500/50 bg-violet-500/15 text-white" : "border-white/[0.08] bg-white/[0.02] text-zinc-300 hover:border-white/20 hover:text-white",
+                )}
+              >
+                <RoundLogo src={p.logo} alt={p.short} size={18} />
+                {p.short}
+                <span className={cn("font-mono text-[10px]", active ? "text-violet-200" : "text-zinc-500")}>{p.count}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {error && pools.length === 0 ? (
         <EmptyState
@@ -196,14 +264,19 @@ export function PoolScreener({
                       <tr key={pool.id}>
                         <td className="px-4 py-3">
                           <Link href={`/token/${pool.address}`} className="flex items-center gap-3 text-left" aria-label={`Open ${pool.baseToken.symbol}/${pool.quoteSymbol} details`}>
-                            <TokenAvatar src={pool.baseToken.imageUrl} symbol={pool.baseToken.symbol} />
+                            <TokenAvatar src={pool.baseToken.imageUrl} symbol={pool.baseToken.symbol} size={34} />
                             <span className="min-w-0">
                               <span className="flex items-center gap-2">
                                 <span className="max-w-[140px] truncate font-medium text-white">{pool.baseToken.symbol}</span>
                                 <span className="text-zinc-500">/ {pool.quoteSymbol}</span>
                               </span>
                               <span className="mt-0.5 flex items-center gap-1.5">
-                                <DexBadge label={pool.dexLabel} />
+                                <DexBadge label={pool.dexLabel} dexId={pool.dexId} />
+                                {compactAge(pool.createdAt, now) && (
+                                  <span className="font-mono text-[10px] text-zinc-500" title={pool.createdAt ? `Pool created ${new Date(pool.createdAt).toLocaleString()}` : undefined}>
+                                    {compactAge(pool.createdAt, now)}
+                                  </span>
+                                )}
                                 {pool.sources.includes("new") && <span className="text-[10px] font-medium text-sky-300">NEW</span>}
                                 {pool.sources.includes("trending") && <Flame className="size-3 text-orange-400" aria-label="Trending" />}
                               </span>

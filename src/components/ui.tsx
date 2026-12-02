@@ -7,6 +7,7 @@ import { Check, Copy } from "lucide-react";
 import type { RiskTier } from "@/lib/riskEngine";
 import type { CacheStatus } from "@/lib/coingecko";
 import { cn } from "@/lib/utils";
+import { dexMeta } from "@/lib/brand";
 
 const TIER_STYLES: Record<RiskTier, string> = {
   LOW: "text-emerald-400 bg-emerald-500/10 border-emerald-500/25",
@@ -36,10 +37,43 @@ export function TierLabel({ tier }: { tier: RiskTier }) {
   );
 }
 
-export function DexBadge({ label }: { label: string }) {
+/** Small round logo with graceful fallback to initials. */
+export function RoundLogo({ src, alt, size = 14, className }: { src: string | null | undefined; alt: string; size?: number; className?: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) {
+    return (
+      <span className={cn("inline-flex shrink-0 items-center justify-center rounded-full bg-white/10 font-mono font-bold text-zinc-300", className)} style={{ width: size, height: size, fontSize: Math.max(7, size * 0.45) }} aria-hidden>
+        {alt.slice(0, 1).toUpperCase()}
+      </span>
+    );
+  }
+  return <img src={src} alt="" width={size} height={size} loading="lazy" onError={() => setFailed(true)} className={cn("shrink-0 rounded-full object-cover", className)} style={{ width: size, height: size }} />;
+}
+
+/** DEX pill with logo (Pump.fun, Raydium, Meteora, Orca…). Pass `dexId` for the logo; `label` is a fallback. */
+export function DexBadge({ label, dexId, full = false, logo = true }: { label: string; dexId?: string; full?: boolean; logo?: boolean }) {
+  const meta = dexId ? dexMeta(dexId) : null;
   return (
-    <span className="inline-flex items-center rounded border border-violet-500/25 bg-violet-500/10 px-1.5 py-px text-[10px] font-semibold tracking-wide text-violet-300">
-      {label}
+    <span
+      className={cn("inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.04] py-px pr-1.5 text-[10px] font-semibold text-zinc-200", logo && meta ? "pl-0.5" : "pl-1.5")}
+      title={meta?.name ?? label}
+    >
+      {logo && meta && <RoundLogo src={meta.logo} alt={meta.short} size={13} />}
+      {meta ? (full ? meta.name : meta.short) : label}
+    </span>
+  );
+}
+
+/** Token avatar with the DEX logo pinned bottom-right (gmgn / axiom style). */
+export function TokenDexAvatar({ src, symbol, dexId, size = 34 }: { src: string | null | undefined; symbol: string; dexId: string; size?: number }) {
+  const meta = dexMeta(dexId);
+  const badge = Math.round(size * 0.44);
+  return (
+    <span className="relative inline-flex shrink-0" style={{ width: size, height: size }}>
+      <TokenAvatar src={src} symbol={symbol} size={size} />
+      <span className="absolute -bottom-0.5 -right-0.5 rounded-full p-[1.5px]" style={{ background: "#111114", boxShadow: `0 0 0 1px ${meta.color}66` }} title={meta.name}>
+        <RoundLogo src={meta.logo} alt={meta.short} size={badge} />
+      </span>
     </span>
   );
 }

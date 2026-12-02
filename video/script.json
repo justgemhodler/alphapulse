@@ -18,5 +18,25 @@
   {
     "id": "outro",
     "text": "Built with Next.js, TypeScript, Solana web3, and the CoinGecko API. AlphaPulse turns raw on-chain noise into actionable risk intelligence. Try the live demo today."
+  },
+  {
+    "id": "ch1",
+    "text": "Chapter one \u2014 the Pool Screener."
+  },
+  {
+    "id": "ch2",
+    "text": "Chapter two \u2014 tokenized stocks and real-world assets."
+  },
+  {
+    "id": "ch3",
+    "text": "Chapter three \u2014 wallet exposure and on-chain proof."
+  },
+  {
+    "id": "rwa_bridge",
+    "text": "Every asset opens as a full-page terminal: price charts from twenty-four hours to one year, key market stats, and a complete AI risk verdict."
+  },
+  {
+    "id": "proof_bridge",
+    "text": "And here's the proof \u2014 confirmed on Solana Devnet, with the watchlist hash stored on-chain for anyone to verify."
   }
 ]

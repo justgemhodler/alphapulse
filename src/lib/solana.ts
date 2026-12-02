@@ -4,6 +4,7 @@
  */
 
 import {
+  ComputeBudgetProgram,
   Connection,
   LAMPORTS_PER_SOL,
   PublicKey,
@@ -120,17 +121,191 @@ export async function sha256Hex(text: string): Promise<string> {
     .join("");
 }
 
-/** Canonical JSON payload: sorted, de-duplicated mints so the same set always hashes the same. */
-export function canonicalWatchlistPayload(mints: string[]): string {
-  const sorted = Array.from(new Set(mints.map((m) => m.trim()).filter(Boolean))).sort();
-  return JSON.stringify({ app: "alphapulse", v: 1, mints: sorted });
-}
+import { canonicalWatchlistPayload } from "./watchlistCanonical";
+export { canonicalWatchlistPayload };
 
 export async function buildWatchlistDigest(mints: string[]): Promise<{ payload: string; hash: string; memo: string }> {
   const payload = canonicalWatchlistPayload(mints);
   const hash = await sha256Hex(payload);
   return { payload, hash, memo: `${WATCHLIST_MEMO_PREFIX}${hash}` };
 }
+
+/* ------------------------------------------------------------------------------------ */
+/* Watchlist memo V1 (readable + restorable)                                              */
+/* ------------------------------------------------------------------------------------ */
+
+/**
+ * `ALPHAPULSE_WL_V1:{"w":"<wallet>","t":<unix>,"c":[{"s":"TRUMP","m":"<mint>","l":"OFFICIAL TRUMP"}],"h":"<sha256>"}`
+ *
+ * w = wallet, t = commit time (unix seconds), c = coins (s = symbol, m = mint / id, l = label),
+ * h = SHA-256 of the canonical mint list (same digest as the digest-only memo, so both stay verifiable).
+ */
+export const WATCHLIST_V1_PREFIX = "ALPHAPULSE_WL_V1:";
+/** A legacy tx is capped at 1,232 bytes; ~900 bytes of memo leaves room for signature, keys and blockhash. */
+export const MAX_MEMO_BYTES = 900;
+
+export interface WatchlistCoin {
+  symbol: string;
+  mint: string;
+  label: string;
+  /** Not written to the memo (size); restored from the backend store when available. */
+  imageUrl?: string | null;
+}
+
+export interface WatchlistMemoV1 {
+  wallet: string;
+  committedAt: number;
+  coins: WatchlistCoin[];
+  hash: string;
+}
+
+const clean = (v: string, max: number) =>
+  v
+    .replace(/[\u0000-\u001f\u007f"\\]/g, "")
+    .trim()
+    .slice(0, max);
+
+export const memoByteLength = (memo: string) => new TextEncoder().encode(memo).length;
+
+export async function buildWatchlistMemoV1(
+  wallet: string,
+  coins: WatchlistCoin[],
+  committedAt: number,
+): Promise<{ memo: string; bytes: number; hash: string; fits: boolean }> {
+  const unique = Array.from(new Map(coins.map((c) => [c.mint, c])).values()).sort((a, b) => a.mint.localeCompare(b.mint));
+  const hash = await sha256Hex(canonicalWatchlistPayload(unique.map((c) => c.mint)));
+  const body = {
+    w: wallet,
+    t: Math.floor(committedAt),
+    c: unique.map((c) => ({ s: clean(c.symbol, 16), m: clean(c.mint, 64), l: clean(c.label, 28) })),
+    h: hash,
+  };
+  const memo = `${WATCHLIST_V1_PREFIX}${JSON.stringify(body)}`;
+  const bytes = memoByteLength(memo);
+  return { memo, bytes, hash, fits: bytes <= MAX_MEMO_BYTES };
+}
+
+/** Parse a raw memo (with or without the RPC's "[len] " prefix). Returns null for anything else. */
+export function parseWatchlistMemo(raw: string): WatchlistMemoV1 | null {
+  const text = raw.replace(/^\[\d+\]\s*/, "").trim();
+  if (!text.startsWith(WATCHLIST_V1_PREFIX)) return null;
+  try {
+    const body = JSON.parse(text.slice(WATCHLIST_V1_PREFIX.length)) as { w?: unknown; t?: unknown; c?: unknown; h?: unknown };
+    if (typeof body.w !== "string" || !Array.isArray(body.c)) return null;
+    const coins = body.c
+      .filter((c): c is { s: string; m: string; l?: string } => !!c && typeof c === "object" && typeof (c as { m?: unknown }).m === "string" && typeof (c as { s?: unknown }).s === "string")
+      .map((c) => ({ symbol: clean(c.s, 16), mint: clean(c.m, 64), label: clean(typeof c.l === "string" ? c.l : c.s, 28) }))
+      .filter((c) => c.mint.length > 0)
+      .slice(0, 50);
+    return { wallet: body.w, committedAt: typeof body.t === "number" ? body.t : 0, coins, hash: typeof body.h === "string" ? body.h : "" };
+  } catch {
+    return null;
+  }
+}
+
+export interface RestoredWatchlist extends WatchlistMemoV1 {
+  signature: string;
+  blockTime: number | null;
+  /** Exact memo text found on-chain. */
+  rawMemo: string;
+  /** "memo" = coins read from the V1 memo; "backend" = digest memo resolved via the hash store. */
+  source: "memo" | "backend";
+}
+
+const DIGEST_RE = /^ALPHAPULSE_WATCHLIST:([a-f0-9]{64})$/;
+
+/** Resolves a digest to its coin list (e.g. GET /api/watchlist/<hash>). Return null when unknown. */
+export type DigestResolver = (hash: string) => Promise<WatchlistCoin[] | null>;
+
+type Found = { kind: "v1"; memo: WatchlistMemoV1; raw: string } | { kind: "digest"; hash: string; raw: string };
+
+function classifyMemo(raw: string, owner: string): Found | null {
+  const text = raw.replace(/^\[\d+\]\s*/, "").trim();
+  const v1 = parseWatchlistMemo(text);
+  if (v1) return v1.wallet === owner ? { kind: "v1", memo: v1, raw: text } : null;
+  const d = DIGEST_RE.exec(text);
+  return d ? { kind: "digest", hash: d[1], raw: text } : null;
+}
+
+/**
+ * Finds the newest successful AlphaPulse watchlist commit signed by `wallet`:
+ *  - `ALPHAPULSE_WL_V1:{…}` → coins come straight from the memo (embedded wallet must match the signer).
+ *  - `ALPHAPULSE_WATCHLIST:<sha256>` → coins are fetched via `resolveDigest` and re-hashed locally.
+ * Uses the `memo` field of getSignaturesForAddress, falling back to parsed transactions.
+ */
+export async function findLatestWatchlistMemo(
+  connection: Connection,
+  wallet: PublicKey,
+  opts: { limit?: number; resolveDigest?: DigestResolver } = {},
+): Promise<RestoredWatchlist | null> {
+  const owner = wallet.toBase58();
+  const sigs = await connection.getSignaturesForAddress(wallet, { limit: opts.limit ?? 100 }, "confirmed");
+  const ok = sigs.filter((s) => !s.err);
+
+  const candidates: Array<{ found: Found; signature: string; blockTime: number | null }> = [];
+  for (const s of ok) {
+    if (!s.memo) continue;
+    for (const part of s.memo.split(/;\s*(?=\[\d+\])/)) {
+      const found = classifyMemo(part, owner);
+      if (found) candidates.push({ found, signature: s.signature, blockTime: s.blockTime ?? null });
+    }
+  }
+  if (candidates.length === 0 && !ok.some((s) => s.memo)) {
+    // Fallback for RPCs that don't populate `memo`.
+    const recent = ok.slice(0, 15);
+    const txs = await connection.getParsedTransactions(recent.map((s) => s.signature), { maxSupportedTransactionVersion: 0, commitment: "confirmed" });
+    txs.forEach((tx, i) => {
+      for (const ix of tx?.transaction.message.instructions ?? []) {
+        if (!ix.programId.equals(MEMO_PROGRAM_ID) || !("parsed" in ix) || typeof ix.parsed !== "string") continue;
+        const found = classifyMemo(ix.parsed, owner);
+        if (found) candidates.push({ found, signature: recent[i].signature, blockTime: recent[i].blockTime ?? null });
+      }
+    });
+  }
+
+  // Newest first (signatures are returned newest → oldest).
+  for (const c of candidates) {
+    const base = { signature: c.signature, blockTime: c.blockTime, rawMemo: c.found.raw };
+    if (c.found.kind === "v1") {
+      let coins = c.found.memo.coins;
+      // Optional enrichment (logos) from the store; never required.
+      if (opts.resolveDigest && c.found.memo.hash) {
+        const extra = await opts.resolveDigest(c.found.memo.hash).catch(() => null);
+        if (extra) coins = coins.map((coin) => ({ ...coin, imageUrl: extra.find((e) => e.mint === coin.mint)?.imageUrl ?? null }));
+      }
+      return { ...c.found.memo, coins, ...base, source: "memo" };
+    }
+    if (!opts.resolveDigest) continue;
+    const coins = await opts.resolveDigest(c.found.hash).catch(() => null);
+    if (!coins?.length) continue; // digest exists on-chain but its list was never stored — try older commits
+    const check = await sha256Hex(canonicalWatchlistPayload(coins.map((x) => x.mint)));
+    if (check !== c.found.hash) continue; // never trust a list that doesn't hash to the on-chain digest
+    return { wallet: owner, committedAt: c.blockTime ?? 0, coins, hash: c.found.hash, ...base, source: "backend" };
+  }
+  return null;
+}
+
+/** Store a watchlist behind its digest so digest-only commits can be restored later. */
+export async function storeWatchlistBackup(hash: string, wallet: string, coins: WatchlistCoin[]): Promise<boolean> {
+  try {
+    const res = await fetch("/api/watchlist", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ hash, wallet, coins }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Browser resolver for findLatestWatchlistMemo. */
+export const resolveDigestFromBackend: DigestResolver = async (hash) => {
+  const res = await fetch(`/api/watchlist/${hash}`);
+  if (!res.ok) return null;
+  const body = (await res.json()) as { coins?: Array<{ symbol: string; mint: string; label: string; imageUrl?: string | null }> };
+  return Array.isArray(body.coins) ? body.coins.map((c) => ({ symbol: c.symbol, mint: c.mint, label: c.label || c.symbol, imageUrl: c.imageUrl ?? null })) : null;
+};
 
 /* ------------------------------------------------------------------------------------ */
 /* Memo transaction                                                                       */
@@ -144,11 +319,19 @@ export function createMemoInstruction(memo: string, signer: PublicKey): Transact
   });
 }
 
+/**
+ * The Memo program validates and logs every byte, so long memos exceed the default
+ * 200k compute units. Request a budget sized to the memo (no priority fee → same base fee).
+ */
+export function memoComputeUnits(memo: string): number {
+  return Math.min(1_400_000, 80_000 + memoByteLength(memo) * 1_200);
+}
+
 export async function buildMemoTransaction(connection: Connection, payer: PublicKey, memo: string) {
   const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
-  const transaction = new Transaction({ feePayer: payer, blockhash, lastValidBlockHeight }).add(
-    createMemoInstruction(memo, payer),
-  );
+  const transaction = new Transaction({ feePayer: payer, blockhash, lastValidBlockHeight });
+  if (memoByteLength(memo) > 120) transaction.add(ComputeBudgetProgram.setComputeUnitLimit({ units: memoComputeUnits(memo) }));
+  transaction.add(createMemoInstruction(memo, payer));
   return { transaction, blockhash, lastValidBlockHeight };
 }
 

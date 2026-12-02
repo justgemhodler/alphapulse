@@ -6,7 +6,10 @@
  */
 
 import { calculatePoolRiskScore, type RiskResult } from "./riskEngine";
+import { extractCoinLinks, extractTokenLinks, type SocialKind, type SocialLink } from "./socials";
 import { toNumber } from "./utils";
+
+export type { SocialKind, SocialLink };
 
 /* ------------------------------------------------------------------------------------ */
 /* Transport                                                                              */
@@ -81,6 +84,7 @@ export interface RawPool {
 export interface RawToken {
   id: string;
   type: "token";
+  relationships?: { top_pools?: { data?: Array<{ id: string }> | null } };
   attributes: {
     address: string;
     name: string;
@@ -119,7 +123,18 @@ export interface CoinDetailResponse {
   categories?: Array<string | null>;
   platforms?: Record<string, string | null>;
   description?: { en?: string };
-  links?: { homepage?: string[]; whitepaper?: string; twitter_screen_name?: string | null };
+  links?: {
+    homepage?: Array<string | null>;
+    whitepaper?: string | null;
+    official_forum_url?: Array<string | null>;
+    chat_url?: Array<string | null>;
+    announcement_url?: Array<string | null>;
+    twitter_screen_name?: string | null;
+    facebook_username?: string | null;
+    telegram_channel_identifier?: string | null;
+    subreddit_url?: string | null;
+    repos_url?: { github?: Array<string | null> };
+  };
   image?: { large?: string; small?: string };
   genesis_date?: string | null;
   market_cap_rank?: number | null;
@@ -205,6 +220,7 @@ export interface CoinDetail {
   homepage: string | null;
   whitepaper: string | null;
   twitter: string | null;
+  socials: SocialLink[];
   solanaMint: string | null;
   chainCount: number;
   priceUsd: number | null;
@@ -240,6 +256,8 @@ export interface TokenMarketData {
   volume24h: number | null;
   marketCapUsd: number | null;
   fdvUsd: number | null;
+  /** Deepest pool for this token (links to /token/<pool>). */
+  topPoolAddress: string | null;
 }
 
 /* ------------------------------------------------------------------------------------ */
@@ -357,6 +375,7 @@ export function normalizeTokens(response: TokensMultiResponse): TokenMarketData[
     volume24h: toNumber(t.attributes.volume_usd?.h24),
     marketCapUsd: toNumber(t.attributes.market_cap_usd),
     fdvUsd: toNumber(t.attributes.fdv_usd),
+    topPoolAddress: t.relationships?.top_pools?.data?.[0]?.id?.replace(/^solana_/, "") ?? null,
   }));
 }
 
@@ -383,6 +402,7 @@ function assetCategories(categories: Array<string | null> | undefined): string[]
 export function normalizeCoinDetail(d: CoinDetailResponse): CoinDetail {
   const md = d.market_data ?? {};
   const platforms = d.platforms ?? {};
+  const { homepage, whitepaper, socials } = extractCoinLinks(d.links);
   return {
     id: d.id,
     symbol: d.symbol,
@@ -391,9 +411,10 @@ export function normalizeCoinDetail(d: CoinDetailResponse): CoinDetail {
     rank: d.market_cap_rank ?? null,
     categories: assetCategories(d.categories),
     description: plainText(d.description?.en ?? ""),
-    homepage: d.links?.homepage?.find((h) => !!h) ?? null,
-    whitepaper: d.links?.whitepaper || null,
+    homepage,
+    whitepaper,
     twitter: d.links?.twitter_screen_name || null,
+    socials,
     solanaMint: platforms.solana || null,
     chainCount: Object.entries(platforms).filter(([chain, addr]) => chain && addr).length,
     priceUsd: md.current_price?.usd ?? null,
@@ -586,6 +607,7 @@ export interface TokenInfo {
   websites: string[];
   twitter: string | null;
   telegram: string | null;
+  socials: SocialLink[];
   categories: string[];
   holdersCount: number | null;
   top10HoldersPct: number | null;
@@ -603,6 +625,9 @@ interface TokenInfoResponse {
       websites?: string[] | null;
       twitter_handle?: string | null;
       telegram_handle?: string | null;
+      discord_url?: string | null;
+      farcaster_url?: string | null;
+      zora_url?: string | null;
       categories?: string[] | null;
       holders?: { count?: number | null; distribution_percentage?: { top_10?: string | null } | null } | null;
       mint_authority?: string | null;
@@ -620,11 +645,20 @@ export async function getTokenInfo(mint: string, signal?: AbortSignal): Promise<
   const res = await cgFetch<TokenInfoResponse>(ENDPOINTS.tokenInfo(mint), signal);
   const a = res.data.data?.attributes ?? {};
   const hp = a.is_honeypot;
+  const { websites, socials } = extractTokenLinks({
+    websites: a.websites,
+    twitterHandle: a.twitter_handle,
+    telegramHandle: a.telegram_handle,
+    discordUrl: a.discord_url,
+    farcasterUrl: a.farcaster_url,
+    zoraUrl: a.zora_url,
+  });
   return {
     description: (a.description ?? "").trim(),
-    websites: (a.websites ?? []).filter(Boolean),
+    websites,
     twitter: a.twitter_handle || null,
     telegram: a.telegram_handle || null,
+    socials,
     categories: (a.categories ?? []).filter(Boolean),
     holdersCount: a.holders?.count ?? null,
     top10HoldersPct: toNumber(a.holders?.distribution_percentage?.top_10),

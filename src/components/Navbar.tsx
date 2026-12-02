@@ -5,9 +5,11 @@ import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { useWallet } from "@solana/wallet-adapter-react";
-import { Activity, Landmark, ScanSearch } from "lucide-react";
+import { Activity, Bookmark, Landmark, ScanSearch } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "./Logo";
+import { useWatchlist } from "./WatchlistProvider";
+import { useHydrated } from "@/hooks/useHydrated";
 
 // The wallet button reads browser-only wallet state; render it client-side only to avoid hydration mismatches.
 const WalletMultiButton = dynamic(
@@ -20,6 +22,34 @@ const NAV_LINKS = [
   { href: "/rwa", label: "RWA & Stocks", icon: Landmark },
   { href: "/scanner", label: "Wallet Scanner", icon: ScanSearch },
 ] as const;
+
+/** Header watchlist entry: icon + name + live count, highlighted on /watchlist. */
+function WatchlistLink({ pathname }: { pathname: string | null }) {
+  const watchlist = useWatchlist();
+  const hydrated = useHydrated();
+  const items = hydrated ? watchlist.items : [];
+  const isRestored = hydrated && watchlist.isRestored;
+  const active = !!pathname?.startsWith("/watchlist");
+  return (
+    <Link
+      href="/watchlist"
+      className={cn(
+        "relative inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors",
+        active ? "border-violet-500/40 bg-violet-500/10 text-white" : "border-white/[0.08] bg-white/[0.02] text-zinc-300 hover:border-white/15 hover:text-white",
+      )}
+      aria-label={`Watchlist, ${items.length} tokens`}
+      title={isRestored ? "Watchlist (synced with Solana Devnet)" : "Watchlist"}
+    >
+      <Bookmark className={cn("size-4", items.length > 0 ? "fill-violet-400/80 text-violet-300" : "")} />
+      <span className="hidden sm:inline">Watchlist</span>
+      <span className="rounded-full bg-white/10 px-1.5 py-px font-mono text-[11px] text-zinc-200">{items.length}</span>
+      {isRestored && <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-emerald-400 ring-2 ring-[#09090b]" aria-hidden />}
+    </Link>
+  );
+}
+function ActiveWatchlistLink() {
+  return <WatchlistLink pathname={usePathname()} />;
+}
 
 function ConnectButton() {
   const { publicKey, connecting } = useWallet();
@@ -106,7 +136,12 @@ export function Navbar() {
           </Suspense>
         </nav>
 
-        <ConnectButton />
+        <div className="flex items-center gap-2">
+          <Suspense fallback={<WatchlistLink pathname={null} />}>
+            <ActiveWatchlistLink />
+          </Suspense>
+          <ConnectButton />
+        </div>
       </div>
 
       {/* Mobile navigation */}

@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { AlertTriangle, ArrowLeft, ExternalLink, ScanSearch } from "lucide-react";
-import type { PricePoint } from "@/lib/coingecko";
+import type { PricePoint, SocialLink } from "@/lib/coingecko";
 import type { RiskTier, Signal } from "@/lib/riskEngine";
 import { changeColor, cn, formatPct, formatPrice, shortAddress } from "@/lib/utils";
 import { CopyButton, RiskBadge, TierLabel, TokenAvatar } from "../ui";
 import { PeriodTabs } from "../PeriodTabs";
 import { PriceChart } from "../PriceChart";
+import { SocialLinks } from "./SocialLinks";
 
 /* ------------------------------------------------------------------ */
 /* Layout                                                              */
@@ -22,7 +23,9 @@ export function DetailGrid({ left, center, right }: { left: ReactNode; center: R
   return (
     <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-12">
       <div className="order-3 min-w-0 space-y-5 xl:order-1 xl:col-span-3">{left}</div>
-      <div className="order-1 min-w-0 space-y-5 md:col-span-2 xl:order-2 xl:col-span-5">{center}</div>
+      <div className="order-1 min-w-0 md:col-span-2 xl:order-2 xl:col-span-5">
+        <div className="space-y-5 xl:sticky xl:top-20">{center}</div>
+      </div>
       <div className="order-2 min-w-0 xl:order-3 xl:col-span-4">
         <div className="space-y-5 xl:sticky xl:top-20">{right}</div>
       </div>
@@ -64,6 +67,7 @@ export function DetailHeader({
   symbol,
   subtitle,
   pills,
+  socials,
   tier,
   price,
   change24h,
@@ -78,6 +82,7 @@ export function DetailHeader({
   symbol: string;
   subtitle?: ReactNode;
   pills?: ReactNode;
+  socials?: SocialLink[];
   tier?: RiskTier | null;
   price: number | null;
   change24h: number | null;
@@ -101,6 +106,7 @@ export function DetailHeader({
             </div>
             {subtitle && <div className="mt-0.5 text-sm text-zinc-500">{subtitle}</div>}
             {pills && <div className="mt-2 flex flex-wrap gap-1.5">{pills}</div>}
+            {socials && socials.length > 0 && <SocialLinks socials={socials} className="mt-2.5" />}
           </div>
         </div>
         <div className="flex flex-col gap-3 lg:items-end">

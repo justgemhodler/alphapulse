@@ -174,6 +174,7 @@ export function AssetDetailView({ id }: { id: string }) {
           ...(detail?.whitepaper ? [{ label: "Docs", href: detail.whitepaper }] : []),
           ...(mint ? [{ label: "Solscan", href: solscanTokenUrl(mint) }] : []),
         ]}
+        socials={detail?.socials}
         watchButton={
           mint ? (
             <WatchButton watched={watched} onToggle={() => toggle({ mint, symbol, name, imageUrl: detail?.imageUrl ?? coin?.image ?? null })} />

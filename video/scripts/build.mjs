@@ -13,25 +13,48 @@ fs.mkdirSync(OUT, { recursive: true });
 const XF = 0.5; // crossfade seconds
 const dur = (f) => Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f]).toString().trim());
 
-// ---- timeline -----------------------------------------------------------------------------------
-// vo: voiceover segment + offset into the clip; hold: freeze-frame seconds appended to the clip.
+// ---- timeline ----------------------------------------------------------------------------------
+// vos: voiceover lines + their start offset inside the clip. trimTo: cut dead air at the clip's end.
+// hold: freeze-frame seconds appended. transition: xfade style used to ENTER this scene.
+const VO_END_PAD = 0.9;
+const voLen = (id) => dur(voPath(id));
 const SCENES = [
-  { clip: "intro", vo: "hook", voOffset: 0.6, hold: 0 },
-  { clip: "screener", vo: "screener", voOffset: 1.0, hold: 1.5 },
-  { clip: "rwa", vo: "rwa", voOffset: 1.0, hold: 2.0 },
-  { clip: "scanner", vo: "scanner", voOffset: 1.0, hold: 0 },
-  { clip: "proof", vo: null, voOffset: 0, hold: 2.5, label: '✓ Confirmed on Solana Devnet · <span class="mono">SPL Memo</span>' },
-  { clip: "outro", vo: "outro", voOffset: 0.8, hold: 0 },
+  { clip: "intro", vos: [{ id: "hook", at: 0.6 }] },
+  { clip: "chapter1", vos: [{ id: "ch1", at: 0.35 }], transition: "slideleft" },
+  { clip: "screener", vos: [{ id: "screener", at: 1.0 }], trimTo: 1.0 + voLen("screener") + VO_END_PAD, transition: "slideleft" },
+  { clip: "chapter2", vos: [{ id: "ch2", at: 0.35 }], transition: "slideleft" },
+  { clip: "rwa", vos: [{ id: "rwa", at: 1.0 }, { id: "rwa_bridge", at: 20.9 }], transition: "slideleft" },
+  { clip: "chapter3", vos: [{ id: "ch3", at: 0.35 }], transition: "slideleft" },
+  { clip: "scanner", vos: [{ id: "scanner", at: 1.0 }], trimTo: 1.0 + voLen("scanner") + VO_END_PAD, transition: "slideleft" },
+  { clip: "proof", vos: [{ id: "proof_bridge", at: 0.5 }], trimTo: 0.5 + voLen("proof_bridge") + 0.7, transition: "fade" },
+  { clip: "outro", vos: [{ id: "outro", at: 0.8 }], transition: "fade" },
 ];
+const xfOf = (s) => (s.transition === "slideleft" ? 0.55 : XF);
 let cursor = 0;
 for (const [i, s] of SCENES.entries()) {
   s.file = path.join(CLIPS, `${s.clip}.mp4`);
-  s.len = dur(s.file) + s.hold;
-  s.start = i === 0 ? 0 : cursor - XF;
+  s.hold ??= 0;
+  const raw = dur(s.file);
+  s.used = s.trimTo ? Math.min(raw, s.trimTo) : raw;
+  s.len = s.used + s.hold;
+  s.start = i === 0 ? 0 : cursor - xfOf(s);
   cursor = s.start + s.len;
+  for (const v of s.vos) {
+    const end = v.at + voLen(v.id);
+    if (end > s.len + 0.05) console.warn(`  ⚠ ${s.clip}: voiceover "${v.id}" overruns the clip by ${(end - s.len).toFixed(2)}s`);
+  }
 }
 const TOTAL = cursor;
-console.log("timeline:", SCENES.map((s) => `${s.clip}@${s.start.toFixed(2)}+${s.len.toFixed(2)}`).join("  "), `→ ${TOTAL.toFixed(2)}s`);
+console.log("timeline:", SCENES.map((s) => `${s.clip}@${s.start.toFixed(1)}+${s.len.toFixed(1)}`).join("  "), `→ ${TOTAL.toFixed(2)}s`);
+
+// Report remaining silences > 1.6s so dead air never sneaks back in.
+{
+  const spans = SCENES.flatMap((s) => s.vos.map((v) => [s.start + v.at, s.start + v.at + voLen(v.id)])).sort((a, b) => a[0] - b[0]);
+  for (let i = 1; i < spans.length; i++) {
+    const gap = spans[i][0] - spans[i - 1][1];
+    if (gap > 1.6) console.warn(`  ⚠ ${gap.toFixed(1)}s of silence at ${spans[i - 1][1].toFixed(1)}s`);
+  }
+}
 
 // ---- captions -----------------------------------------------------------------------------------
 function chunkText(text, max = 46) {
@@ -59,20 +82,18 @@ function chunkText(text, max = 46) {
 
 const segments = Object.fromEntries(scriptSegments().map((s) => [s.id, s.text]));
 const captions = []; // { start, end, html, kind }
-for (const s of SCENES) {
-  if (s.label) captions.push({ start: s.start + 0.9, end: s.start + s.len - XF - 0.2, html: s.label, kind: "label" });
-  if (!s.vo) continue;
-  const words = voWords(s.vo);
-  const lines = chunkText(segments[s.vo]);
+for (const s of SCENES) for (const v of s.vos) {
+  const words = voWords(v.id);
+  const lines = chunkText(segments[v.id]);
   const totalTokens = lines.reduce((n, l) => n + l.split(/\s+/).length, 0);
   let tokenIdx = 0;
-  const base = s.start + s.voOffset;
+  const base = s.start + v.at;
   lines.forEach((line, i) => {
     const n = line.split(/\s+/).length;
     const a = Math.round((tokenIdx / totalTokens) * (words.length - 1));
     const b = Math.round(((tokenIdx + n - 1) / Math.max(1, totalTokens - 1)) * (words.length - 1));
     tokenIdx += n;
-    captions.push({ start: base + words[a].start, end: base + words[Math.min(b, words.length - 1)].end, html: line, kind: "cap", seg: s.vo, last: i === lines.length - 1 });
+    captions.push({ start: base + words[a].start, end: base + words[Math.min(b, words.length - 1)].end, html: line, kind: "cap", seg: v.id, last: i === lines.length - 1 });
   });
 }
 captions.sort((x, y) => x.start - y.start);
@@ -139,10 +160,10 @@ const musicFile = path.join(CACHE, "music.wav");
 execFileSync("ffmpeg", ["-y", "-v", "error", "-f", "lavfi", "-i", `aevalsrc=${musicExpr}:s=48000:d=${TOTAL.toFixed(2)}`,
   "-af", `lowpass=f=2200,aecho=0.8:0.6:90|180:0.3|0.18,afade=t=in:d=2.5,afade=t=out:st=${(TOTAL - 3.5).toFixed(2)}:d=3.5,volume=0.55`, "-ac", "2", musicFile]);
 
-const voInputs = SCENES.filter((s) => s.vo);
-const voArgs = voInputs.flatMap((s) => ["-i", voPath(s.vo)]);
+const voInputs = SCENES.flatMap((s) => s.vos.map((v) => ({ id: v.id, at: s.start + v.at })));
+const voArgs = voInputs.flatMap((v) => ["-i", voPath(v.id)]);
 const voFilter =
-  voInputs.map((s, i) => `[${i}:a]aresample=48000,adelay=${Math.round((s.start + s.voOffset) * 1000)}|${Math.round((s.start + s.voOffset) * 1000)}[v${i}]`).join(";") +
+  voInputs.map((v, i) => `[${i}:a]aresample=48000,adelay=${Math.round(v.at * 1000)}|${Math.round(v.at * 1000)}[v${i}]`).join(";") +
   `;${voInputs.map((_, i) => `[v${i}]`).join("")}amix=inputs=${voInputs.length}:normalize=0,apad=whole_dur=${TOTAL.toFixed(2)}[vo]`;
 const voFile = path.join(CACHE, "voiceover.wav");
 execFileSync("ffmpeg", ["-y", "-v", "error", ...voArgs, "-filter_complex", voFilter, "-map", "[vo]", "-ac", "2", "-t", TOTAL.toFixed(2), voFile]);
@@ -157,13 +178,14 @@ execFileSync("ffmpeg", ["-y", "-v", "error", "-i", voFile, "-af", "loudnorm=I=-1
 
 // ---- video --------------------------------------------------------------------------------------
 const vIn = SCENES.flatMap((s) => ["-i", s.file]);
-const parts = SCENES.map((s, i) => `[${i}:v]fps=30,format=yuv420p,settb=AVTB${s.hold ? `,tpad=stop_mode=clone:stop_duration=${s.hold}` : ""},setpts=PTS-STARTPTS[s${i}]`);
+const parts = SCENES.map((s, i) => `[${i}:v]trim=duration=${s.used.toFixed(3)},setpts=PTS-STARTPTS,fps=30,format=yuv420p,settb=AVTB${s.hold ? `,tpad=stop_mode=clone:stop_duration=${s.hold}` : ""},setpts=PTS-STARTPTS[s${i}]`);
 let prev = "s0";
 let acc = SCENES[0].len;
 SCENES.slice(1).forEach((s, k) => {
   const i = k + 1;
-  const offset = acc - XF;
-  parts.push(`[${prev}][s${i}]xfade=transition=fade:duration=${XF}:offset=${offset.toFixed(3)}[x${i}]`);
+  const xf = xfOf(s);
+  const offset = acc - xf;
+  parts.push(`[${prev}][s${i}]xfade=transition=${s.transition ?? "fade"}:duration=${xf}:offset=${offset.toFixed(3)}[x${i}]`);
   prev = `x${i}`;
   acc = offset + s.len;
 });

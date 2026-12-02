@@ -4,15 +4,17 @@ import { ShieldAlert, Waves } from "lucide-react";
 import { getSimplePrices, getSolanaPools } from "@/lib/coingecko";
 import { usePolling } from "@/hooks/usePolling";
 import { changeColor, formatPct, formatPrice } from "@/lib/utils";
-import { KpiCard, PageContainer, SectionHeader } from "@/components/ui";
+import { KpiCard, PageContainer, RoundLogo, SectionHeader } from "@/components/ui";
+import { COIN_LOGOS } from "@/lib/brand";
 import { PoolScreener } from "@/components/PoolScreener";
 
 function CoinIcon({ symbol }: { symbol: "BTC" | "SOL" }) {
   return (
-  <span className={symbol === "BTC" ? "font-mono text-xs font-bold text-orange-400" : "font-mono text-xs font-bold text-violet-300"}>
-    {symbol}
-  </span>
-);
+    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-zinc-300">
+      <RoundLogo src={symbol === "BTC" ? COIN_LOGOS.bitcoin : COIN_LOGOS.solana} alt={symbol} size={22} className="ring-1 ring-white/10" />
+      {symbol}
+    </span>
+  );
 }
 
 export default function ScreenerPage() {
