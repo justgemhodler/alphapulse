@@ -8,6 +8,7 @@ import { VIDEO_ROOT, voDuration } from "./lib/vo.mjs";
 
 const APP = process.env.APP_URL || "http://localhost:3470";
 const OFF = 1.0; // voiceover starts 1s into each app scene
+export const RESTORE_LEN = Math.ceil((voDuration("restore") + 0.6 + 1.2) * 10) / 10;
 export const RWA_BRIDGE_AT = 20.9; // RWA bridge narration start (clip seconds) — keep in sync with build.mjs
 const CACHE = path.join(VIDEO_ROOT, ".cache");
 const CLIPS = path.join(CACHE, "clips");
@@ -82,11 +83,18 @@ async function screener() {
   await at(rec, 5.2);
   await studio(page, () => window.__studio.clearHighlights());
 
-  await clickOn(page, page.getByRole("tab", { name: /^Trending/ }));
+  const chips = page.getByRole("group", { name: "Filter by provider" });
+  const chip = (name) => chips.getByRole("button", { name: new RegExp(`^${name}`) });
+  await at(rec, 5.7);
+  await clickOn(page, chip("Raydium"), { steps: 22 }); // "across Raydium"
+  await at(rec, 6.9);
+  await clickOn(page, chip("Orca"), { steps: 16 }); // "Orca"
   await at(rec, 7.6);
-  await clickOn(page, page.getByRole("tab", { name: /^High Risk Alerts/ }));
-  await at(rec, 9.6);
-  await clickOn(page, page.getByRole("tab", { name: /^All Pools/ }));
+  await clickOn(page, chip("Meteora"), { steps: 16 }); // "Meteora"
+  await at(rec, 8.2);
+  await clickOn(page, chip("PumpSwap"), { steps: 16 }); // "PumpSwap"
+  await at(rec, 9.2);
+  await clickOn(page, chips.getByRole("button", { name: "All", exact: true }), { steps: 16 }); // "and more"
 
   await at(rec, 10.2);
   await smoothScroll(page, { top: 330, duration: 1100 });
@@ -312,7 +320,7 @@ async function scanner() {
   }
 
   await at(rec, 25.8);
-  const memoBox = () => [...document.querySelectorAll(".stat-label")].find((x) => x.textContent?.includes("SHA-256 Memo"))?.closest(".rounded-lg");
+  const memoBox = () => [...document.querySelectorAll(".stat-label")].find((x) => /SHA-256 Memo|Memo payload/.test(x.textContent ?? ""))?.closest(".rounded-lg");
   await page.evaluate(`(${memoBox.toString()})()?.scrollIntoView({ block: "center", behavior: "smooth" })`);
   await sleep(700);
   await page.evaluate(`(() => { const box = (${memoBox.toString()})(); window.__studio.highlight(box); window.__studio.zoom("main", box, 1.18); })()`);
@@ -325,7 +333,13 @@ async function scanner() {
   await sleep(500);
   await clickOn(page, page.getByRole("button", { name: /Commit Watchlist On-Chain/ }), { steps: 24 });
   await rec.cut(async () => {
-    await page.waitForFunction(() => /committed on Solana Devnet|Request was rejected|Not enough|failed/i.test(document.querySelector('[role="status"]')?.textContent ?? ""), null, { timeout: 90_000 });
+    await page
+      .waitForFunction(() => [...document.querySelectorAll('[role="status"]')].some((el) => /saved on Solana Devnet|committed on Devnet|committed on Solana Devnet|Request was rejected|Not enough|Couldn't|failed/i.test(el.textContent ?? "")), null, { timeout: 90_000 })
+      .catch(async (e) => {
+        await page.screenshot({ path: path.join(CACHE, "scanner-fail.png") });
+        console.log("  statuses:", await page.$$eval('[role="status"]', (els) => els.map((x) => x.textContent)));
+        throw e;
+      });
     await sleep(300);
   });
   const status = await page.locator('[role="status"]').innerText();
@@ -347,7 +361,7 @@ async function proof() {
   if (!sig) throw new Error("No proof signature recorded — run the scanner scene first.");
   const page = await newPage();
   await page.goto(`https://explorer.solana.com/tx/${sig}?cluster=devnet`, { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => /Success/.test(document.body.innerText) && /ALPHAPULSE_WATCHLIST/.test(document.body.innerText), null, { timeout: 90_000 });
+  await page.waitForFunction(() => /Success/.test(document.body.innerText) && /ALPHAPULSE_(WL_V1|WATCHLIST)/.test(document.body.innerText), null, { timeout: 90_000 });
   await page.mouse.move(1700, 900);
   await sleep(1200);
   const rec = new Recorder(page, path.join(CACHE, "frames-proof"));
@@ -361,17 +375,56 @@ async function proof() {
   await rec.at(3.5); // "with the watchlist hash stored on-chain"
   await page.evaluate(() => {
     window.__studio.clearHighlights();
-    const memo = [...document.querySelectorAll("td, div, pre, span")].filter((el) => /ALPHAPULSE_WATCHLIST/.test(el.textContent ?? "")).sort((a, b) => a.textContent.length - b.textContent.length)[0];
+    const memo = [...document.querySelectorAll("td, div, pre, span")].filter((el) => /ALPHAPULSE_(WL_V1|WATCHLIST)/.test(el.textContent ?? "")).sort((a, b) => a.textContent.length - b.textContent.length)[0];
     if (memo) {
       memo.scrollIntoView({ block: "center", behavior: "smooth" });
       setTimeout(() => window.__studio.highlight(memo.closest("tr") ?? memo), 700);
       setTimeout(() => window.__studio.zoom(document.body, memo.closest("tr") ?? memo, 1.55), 1300);
     }
   });
-  await rec.at(8.6);
+  await rec.at(9.4);
   await rec.stop();
-  const d = rec.encode(path.join(CLIPS, "proof.mp4"), 8.6);
+  const d = rec.encode(path.join(CLIPS, "proof.mp4"), 9.4);
   console.log(`proof clip: ${d.toFixed(2)}s (tx ${sig.slice(0, 10)}…)`);
+  await page.context().close();
+}
+
+// ---- Scene: restore from Devnet in a brand-new browser -----------------------------------------
+async function restore() {
+  const page = await newPage(); // fresh context: no cookies, no localStorage
+  await page.goto(`${APP}/watchlist`, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector(".wallet-adapter-button-trigger", { timeout: 30_000 });
+  await page.mouse.move(1300, 600);
+  await sleep(1200);
+  const rec = new Recorder(page, path.join(CACHE, "frames-restore"));
+  await rec.start();
+  // VO: "Switch browsers or clear your cache…" (empty watchlist on screen)
+  await rec.at(3.1); // "…connect the same wallet"
+  await clickOn(page, page.locator(".wallet-adapter-button-trigger").first(), { steps: 26 });
+  await page.waitForSelector(".wallet-adapter-modal-list", { timeout: 10_000 });
+  await clickOn(page, page.locator(".wallet-adapter-modal-list li", { hasText: "Demo Wallet" }), { steps: 20 });
+  await rec.cut(async () => {
+    await page.getByText(/Restored from Devnet/).first().waitFor({ timeout: 60_000 });
+    await page.waitForFunction(() => document.querySelectorAll("table.data-table tbody tr").length > 0, null, { timeout: 30_000 });
+    await sleep(1500); // live prices settle
+  });
+  await rec.at(5.6); // "…restores your watchlist straight from Solana Devnet"
+  await page.evaluate(() => {
+    const rec = document.getElementById("onchain-title")?.closest("section");
+    window.__studio.highlight(rec);
+  });
+  await hoverOn(page, page.locator("#onchain-title"));
+  await rec.at(7.5);
+  await page.evaluate(() => {
+    window.__studio.clearHighlights();
+    window.__studio.highlight(document.querySelector("table.data-table"));
+    window.__studio.highlight([...document.querySelectorAll("a")].find((a) => /^Watchlist/.test(a.getAttribute("aria-label") || "")));
+  });
+  await page.mouse.move(700, 450, { steps: 24 });
+  await rec.at(RESTORE_LEN);
+  await rec.stop();
+  const d = rec.encode(path.join(CLIPS, "restore.mp4"), RESTORE_LEN);
+  console.log(`restore clip: ${d.toFixed(2)}s`);
   await page.context().close();
 }
 
@@ -380,6 +433,7 @@ try {
   if (want("rwa")) await rwa();
   if (want("scanner")) await scanner();
   if (want("proof")) await proof();
+  if (want("restore")) await restore();
 } finally {
   await browser.close();
 }

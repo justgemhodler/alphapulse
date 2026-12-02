@@ -37,6 +37,10 @@
   },
   {
     "id": "proof_bridge",
-    "text": "And here's the proof \u2014 confirmed on Solana Devnet, with the watchlist hash stored on-chain for anyone to verify."
+    "text": "And here's the proof \u2014 confirmed on Solana Devnet, with the wallet and its watchlist written on-chain for anyone to verify."
+  },
+  {
+    "id": "restore",
+    "text": "Switch browsers or clear your cache \u2014 just connect the same wallet, and AlphaPulse restores your watchlist straight from Solana Devnet."
   }
 ]

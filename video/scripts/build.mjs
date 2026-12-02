@@ -27,6 +27,7 @@ const SCENES = [
   { clip: "chapter3", vos: [{ id: "ch3", at: 0.35 }], transition: "slideleft" },
   { clip: "scanner", vos: [{ id: "scanner", at: 1.0 }], trimTo: 1.0 + voLen("scanner") + VO_END_PAD, transition: "slideleft" },
   { clip: "proof", vos: [{ id: "proof_bridge", at: 0.5 }], trimTo: 0.5 + voLen("proof_bridge") + 0.7, transition: "fade" },
+  { clip: "restore", vos: [{ id: "restore", at: 0.6 }], transition: "slideleft" },
   { clip: "outro", vos: [{ id: "outro", at: 0.8 }], transition: "fade" },
 ];
 const xfOf = (s) => (s.transition === "slideleft" ? 0.55 : XF);
