@@ -15,7 +15,7 @@ import {
   type SolanaNetwork,
 } from "@/lib/solana";
 import { cn, formatAmount, formatPrice, formatUsdCompact, shortAddress } from "@/lib/utils";
-import { CopyButton, EmptyState, KpiCard, PageContainer, RiskBadge, TokenAvatar } from "@/components/ui";
+import { CopyButton, DataAttribution, EmptyState, KpiCard, PageContainer, RiskBadge, TokenAvatar } from "@/components/ui";
 import { useWatchlist } from "@/components/WatchlistProvider";
 import { WatchlistProofPanel } from "@/components/WatchlistProofPanel";
 import { Pagination, usePagination } from "@/components/Pagination";
@@ -476,6 +476,7 @@ export default function ScannerPage() {
           <WatchlistProofPanel />
         </div>
       </div>
+      <DataAttribution onchain className="mt-4" />
     </PageContainer>
   );
 }

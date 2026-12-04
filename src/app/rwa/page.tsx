@@ -7,7 +7,7 @@ import { AlertTriangle, ChevronRight, Info, Landmark, RefreshCw, Search, X } fro
 import { getRwaMarkets, getSimplePrices, type CacheStatus, type MarketCoin } from "@/lib/coingecko";
 import { usePolling } from "@/hooks/usePolling";
 import { changeColor, cn, formatPct, formatPrice, formatUsdCompact } from "@/lib/utils";
-import { CacheBadge, EmptyState, KpiCard, PageContainer, SectionHeader, TokenAvatar } from "@/components/ui";
+import { CacheBadge, DataAttribution, EmptyState, KpiCard, PageContainer, SectionHeader, TokenAvatar } from "@/components/ui";
 import { Pagination, usePagination } from "@/components/Pagination";
 import { Sparkline } from "@/components/Sparkline";
 
@@ -273,6 +273,7 @@ export default function RwaPage() {
             </div>
           )}
         </div>
+        <DataAttribution className="mt-3" />
       </section>
 
     </PageContainer>

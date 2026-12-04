@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Bookmark, BookmarkCheck, Flame, RefreshCw, Search, Sparkle, Sparkles } from "lucide-react";
 import type { CacheStatus, SolanaPool } from "@/lib/coingecko";
 import { changeColor, cn, formatPct, formatPrice, formatUsdCompact } from "@/lib/utils";
-import { CacheBadge, DexBadge, EmptyState, RiskBadge, RoundLogo, TokenAvatar } from "./ui";
+import { CacheBadge, DataAttribution, DexBadge, EmptyState, RiskBadge, RoundLogo, TokenAvatar } from "./ui";
 import { compactAge, dexMeta } from "@/lib/brand";
 import { useWatchlist } from "./WatchlistProvider";
 import { Pagination, usePagination } from "./Pagination";
@@ -328,7 +328,7 @@ export function PoolScreener({
           />
         </div>
       )}
-
+      <DataAttribution onchain className="border-t border-white/[0.06] px-4 py-3" />
     </section>
   );
 }

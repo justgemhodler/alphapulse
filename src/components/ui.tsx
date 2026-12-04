@@ -206,3 +206,29 @@ export function EmptyState({ icon, title, description, action }: { icon: ReactNo
 export function PageContainer({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={cn("mx-auto w-full max-w-7xl px-4 sm:px-6", className)}>{children}</div>;
 }
+
+const UTM = "?utm_source=alphapulse&utm_medium=referral";
+
+/**
+ * CoinGecko attribution, placed next to the data it covers (per the CoinGecko attribution guide).
+ * `onchain` adds the GeckoTerminal credit for DEX pool data.
+ */
+export function DataAttribution({ onchain = false, className }: { onchain?: boolean; className?: string }) {
+  const link = "text-zinc-300 underline-offset-2 hover:text-white hover:underline";
+  return (
+    <p className={cn("text-[11px] text-zinc-500", className)} data-attribution>
+      Data provided by{" "}
+      <a href={`https://www.coingecko.com${UTM}`} target="_blank" rel="noreferrer" className={link}>
+        CoinGecko
+      </a>
+      {onchain && (
+        <>
+          {" "}· On-chain data provided by{" "}
+          <a href={`https://www.geckoterminal.com${UTM}`} target="_blank" rel="noreferrer" className={link}>
+            GeckoTerminal
+          </a>
+        </>
+      )}
+    </p>
+  );
+}

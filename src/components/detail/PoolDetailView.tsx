@@ -10,7 +10,7 @@ import { changeColor, cn, formatPct, formatPrice, formatUsdCompact } from "@/lib
 import { useKeyedData } from "@/hooks/useKeyedData";
 import { useAiAnalysis } from "@/hooks/useAiAnalysis";
 import { AiAnalysisCard } from "../AiAnalysisCard";
-import { DexBadge, RiskBadge, TierLabel } from "../ui";
+import { DataAttribution, DexBadge, RiskBadge, TierLabel } from "../ui";
 import { useWatchlist } from "../WatchlistProvider";
 import {
   AboutText,
@@ -326,6 +326,7 @@ export function PoolDetailView({ address }: { address: string }) {
           />
         }
       />
+      <DataAttribution onchain />
     </div>
   );
 }

@@ -17,7 +17,7 @@ import { changeColor, formatAmount, formatPct, formatPrice, formatUsdCompact } f
 import { useKeyedData } from "@/hooks/useKeyedData";
 import { useAiAnalysis } from "@/hooks/useAiAnalysis";
 import { AiAnalysisCard } from "../AiAnalysisCard";
-import { RiskBadge } from "../ui";
+import { DataAttribution, RiskBadge } from "../ui";
 import { useWatchlist } from "../WatchlistProvider";
 import {
   AboutText,
@@ -282,6 +282,7 @@ export function AssetDetailView({ id }: { id: string }) {
           />
         }
       />
+      <DataAttribution onchain />
     </div>
   );
 }
