@@ -272,6 +272,16 @@ pnpm dev          # http://localhost:3000
 pnpm build && pnpm start
 ```
 
+### Tests
+
+```bash
+pnpm test         # risk engine unit tests (Node's built-in test runner, no extra dependencies)
+pnpm typecheck    # tsc --noEmit
+pnpm lint
+```
+
+`src/lib/riskEngine.test.ts` covers the pool score (every factor band, missing-data defaults, the 0–100 cap and the worked example that scores 58), price impact, realized volatility, RWA classification, the contract safety score with its critical-flag floor, and Token-2022 extension parsing. It needs Node 22.18+ or 23.6+, which run TypeScript directly.
+
 ### Environment variables
 
 | Variable | Required | Description |
