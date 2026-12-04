@@ -1,6 +1,6 @@
 # AlphaPulse
 
-[![CI](https://github.com/justgemhodler/alphapulse/actions/workflows/ci.yml/badge.svg)](https://github.com/justgemhodler/alphapulse/actions/workflows/ci.yml)
+[![CI](https://github.com/yaasiinaxmed/alphapulse/actions/workflows/ci.yml/badge.svg)](https://github.com/yaasiinaxmed/alphapulse/actions/workflows/ci.yml)
 
 **Solana long-tail & RWA analytics platform** built for **Long Tail: A Solana Hackathon** (CoinGecko API × Superteam).
 
@@ -12,6 +12,32 @@ AlphaPulse helps traders find their way through the Solana long tail safely. It:
 - monitors **tokenized stocks and real-world assets (RWA)** against BTC and SOL
 - audits any wallet's **long-tail exposure** using on-chain SPL balances
 - lets users **commit a watchlist on-chain** as a SHA-256 proof on Solana Devnet
+- scores each token's **contract safety** (mint/freeze authority read on-chain, holder concentration, risky Token-2022 extensions) and compares **estimated vs live slippage** from Jupiter
+
+**Track:** Analytics, Data & Media · **Built by:** Yasin Ahmed (solo)
+
+## Screenshots
+
+**Pool screener:** up to 400 trending and new Solana pools, each with a 0–100 risk score.
+
+![AlphaPulse pool screener](docs/screenshots/screener.png)
+
+**Pool detail:** risk breakdown, estimated vs live slippage, contract safety and the AI brief.
+
+![AlphaPulse pool detail page](docs/screenshots/pool-detail.png)
+
+**RWA monitor:** tokenized treasuries, commodities and equities against BTC and SOL.
+
+![AlphaPulse RWA monitor](docs/screenshots/rwa-monitor.png)
+
+## Built during the hackathon
+
+AlphaPulse was built from scratch during Long Tail (1–15 December 2026). The first commit is dated 2 December 2026, and the full history is in this repo. Everything here is new work from the hackathon period, including:
+
+- the CoinGecko proxy, pool screener, RWA monitor and wallet scanner
+- the market risk engine and the contract safety score
+- the AI briefs, the live Jupiter slippage check and the on-chain watchlist proofs
+- the unit tests and CI
 
 ---
 
@@ -108,15 +134,17 @@ src/
 
 ---
 
-## CoinGecko API endpoints used
+## How CoinGecko API is used
 
-All browser requests go to `/api/coingecko/*`. The API key **never reaches the client**.
+CoinGecko data drives every screen: pool discovery and metrics, OHLCV charts, token safety and holder data, wallet pricing, RWA market data, and the BTC and SOL benchmarks. The risk scores and AI briefs are computed from it. Data is credited next to each view ("Data provided by CoinGecko", plus GeckoTerminal for on-chain data), following CoinGecko's attribution guide.
+
+All browser requests go to `/api/coingecko/*`. The API key **never reaches the client**. On a Pro key (the hackathon's Analyst plan), the screener reads all 10 pages of trending and new pools, so up to 400 pools instead of 120.
 
 | Endpoint | Used for |
 | --- | --- |
 | `GET /simple/price?ids=bitcoin,solana&vs_currencies=usd&include_24hr_change=true` | BTC and SOL KPI cards, RWA benchmarks |
-| `GET /onchain/networks/solana/trending_pools?include=base_token,quote_token,dex&page=1..3` | Trending pools in the screener (3 pages × 20) |
-| `GET /onchain/networks/solana/new_pools?include=base_token,quote_token,dex&page=1..3` | Newly listed pools in the screener (3 pages × 20) |
+| `GET /onchain/networks/solana/trending_pools?include=base_token,quote_token,dex&page=1..10` | Trending pools in the screener (3 pages × 20 on demo keys, 10 on Pro) |
+| `GET /onchain/networks/solana/new_pools?include=base_token,quote_token,dex&page=1..10` | Newly listed pools in the screener (3 pages × 20 on demo keys, 10 on Pro) |
 | `GET /onchain/networks/solana/pools/{address}` | Token page: deep-link pool data |
 | `GET /onchain/networks/solana/tokens/{mint}/info` | Token page: About, holders, top-10 share, mint/freeze authority, honeypot, GT score |
 | `GET /onchain/networks/solana/tokens/multi/{addresses}` | Pricing wallet holdings, in batches of 30 addresses |
@@ -214,6 +242,13 @@ The $1K and $10K price impact above is a formula estimate on one pool. The pool 
 `Asset risk = volatility (0–45) + liquidity (0–30) + drawdown from ATH (0–25)`, using the same LOW, MODERATE and HIGH tiers as the pool score.
 
 ---
+
+## How Solana is used
+
+- **On-chain data (mainnet):** the wallet scanner reads SPL Token and Token-2022 balances for any address over RPC. The contract safety score reads each token's mint account (`getAccountInfo`, `jsonParsed`) for mint authority, freeze authority and Token-2022 extensions.
+- **Wallets:** users connect Phantom, Solflare or any Wallet Standard wallet to scan their own holdings.
+- **Signed transactions (Devnet):** users save their watchlist on-chain by signing an SPL Memo transaction, and the app restores it from the chain when the same wallet reconnects. See below.
+- **Liquidity routing:** live Jupiter quotes show the real best-route price impact across Solana DEXes.
 
 ## Solana Devnet Memo integration
 
