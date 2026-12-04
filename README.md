@@ -182,6 +182,14 @@ score = mint authority (0–25) + freeze authority (0–20) + top-10 concentrati
 
 **Verified on-chain:** mint authority, freeze authority and Token-2022 extensions are read straight from the token's mint account on Solana mainnet by `GET /api/solana/mint/<mint>` (`jsonParsed` `getAccountInfo` through the server-side RPC, cached for 5 minutes), so the score doesn't rely only on a third-party API. Holder count, top-10 share and the honeypot flag come from CoinGecko's `tokens/{mint}/info`. If the on-chain read fails, the CoinGecko authority fields are used instead and the panel says so.
 
+### Live slippage check (Jupiter)
+
+The $1K and $10K price impact above is a formula estimate on one pool. The pool page also shows a **live best-route quote** next to it, so traders can see how accurate the estimate is:
+
+- `GET /api/jupiter/quote?mint=<mint>` asks [Jupiter's quote API](https://dev.jup.ag/docs/swap-api/get-quote) for USDC → token buys of $1K and $10K, routed across every Solana DEX.
+- It returns each quote's price impact (Jupiter reports a fraction; AlphaPulse shows percent) and the DEXes on the route. Results are cached for 30 seconds per mint.
+- The AI brief receives both numbers and comments on the gap between them.
+
 ### AI Market Brief
 
 `generateMarketBrief()` turns the score inputs into a readable brief. It is a transparent rule-based engine, not an LLM call. The brief covers:
@@ -275,6 +283,8 @@ pnpm build && pnpm start
 | `SOLANA_MAINNET_RPC_URL` | ✅ | Alchemy Solana mainnet RPC (`https://solana-mainnet.g.alchemy.com/v2/<key>`). Server-only, proxied through `/api/solana/rpc`. |
 | `OPENAI_API_KEY` | ✅ | OpenAI key for AI analysis. Server-only. |
 | `OPENAI_MODEL` | optional | Defaults to `gpt-6.2-sol`. |
+| `JUPITER_QUOTE_URL` | optional | Jupiter quote endpoint. Defaults to `https://lite-api.jup.ag/swap/v1/quote`. |
+| `JUPITER_API_KEY` | optional | Sent as `x-api-key` when using a keyed Jupiter endpoint. Server-only. |
 
 `.env*` files are git-ignored, except `.env.example`, which only has placeholders.
 

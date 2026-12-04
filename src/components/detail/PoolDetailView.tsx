@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { getPool, getPoolOhlcv, getTokenInfo, peekPool, POOL_PERIOD_KEYS, POOL_PERIODS, type PoolPeriod, type PricePoint } from "@/lib/coingecko";
 import { calculateContractRisk, CONTRACT_FACTOR_MAX, estimatePriceImpact, generateMarketBrief, realizedVolatility, RISK_FACTOR_MAX } from "@/lib/riskEngine";
 import { getMintSafety } from "@/lib/mintSafety";
+import { getLiveQuotes, USDC_MINT } from "@/lib/jupiter";
 import { solscanAccountUrl, solscanTokenUrl } from "@/lib/solana";
 import { changeColor, cn, formatPct, formatPrice, formatUsdCompact } from "@/lib/utils";
 import { useKeyedData } from "@/hooks/useKeyedData";
@@ -25,6 +26,7 @@ import {
   rangeOf,
   RiskBreakdown,
   SignalList,
+  SlippagePanel,
   SnapshotStrip,
   StatGrid,
   WatchButton,
@@ -68,6 +70,7 @@ export function PoolDetailView({ address }: { address: string }) {
   const mint = pool?.baseToken.address ?? null;
   const info = useKeyedData(mint ? `info:${mint}` : null, (signal) => getTokenInfo(mint as string, signal));
   const onchain = useKeyedData(mint ? `mint:${mint}` : null, (signal) => getMintSafety(mint as string, signal));
+  const live = useKeyedData(mint && mint !== USDC_MINT ? `quote:${mint}` : null, (signal) => getLiveQuotes(mint as string, signal));
   const chart = useKeyedData(`ohlcv:${address}:${period}`, (signal) => getPoolOhlcv(address, period, signal));
   const s24 = useKeyedData(`ohlcv:${address}:24H`, (signal) => getPoolOhlcv(address, "24H", signal));
   const s7d = useKeyedData(`ohlcv:${address}:7D`, (signal) => getPoolOhlcv(address, "7D", signal));
@@ -103,7 +106,7 @@ export function PoolDetailView({ address }: { address: string }) {
 
   // Freeze the AI input once: the fresh fetch (or the handoff if that failed) + price series + token safety.
   const aiPool = fresh.data ?? (fresh.error ? initial : null);
-  const aiReady = !!aiPool && !s24.loading && !s7d.loading && !info.loading && !onchain.loading;
+  const aiReady = !!aiPool && !s24.loading && !s7d.loading && !info.loading && !onchain.loading && !live.loading;
   const aiData = useMemo(() => {
     if (!aiReady || !aiPool) return null;
     const p = aiPool;
@@ -123,6 +126,9 @@ export function PoolDetailView({ address }: { address: string }) {
       poolAgeHours: p.createdAt && now ? (now - Date.parse(p.createdAt)) / 3_600_000 : null,
       txns24h: { buys: p.buys24h, sells: p.sells24h },
       priceImpactPct: { buy1k: estimatePriceImpact(1_000, p.liquidityUsd), buy10k: estimatePriceImpact(10_000, p.liquidityUsd) },
+      liveBestRouteImpactPct: live.data
+        ? Object.fromEntries(live.data.quotes.map((q) => [`buy${q.sizeUsd / 1_000}k`, { impactPct: q.impactPct, route: q.route }]))
+        : null,
       priceSeries: { last24h_15m: seriesSummary(s24.data), last7d_1h: seriesSummary(s7d.data) },
       tokenSafety: i
         ? {
@@ -148,7 +154,7 @@ export function PoolDetailView({ address }: { address: string }) {
         ? { score: contract.score, tier: contract.tier, factors: contract.factors, factorMax: CONTRACT_FACTOR_MAX, criticalFlags: contract.critical }
         : null,
     };
-  }, [aiReady, aiPool, info.data, onchain.data, contract, s24.data, s7d.data, now]);
+  }, [aiReady, aiPool, info.data, onchain.data, live.data, contract, s24.data, s7d.data, now]);
   const ai = useAiAnalysis("pool", aiPool ? `${aiPool.baseToken.symbol}/${aiPool.quoteSymbol} on ${aiPool.dexLabel}` : "", aiData);
 
   if (!pool) {
@@ -237,6 +243,14 @@ export function PoolDetailView({ address }: { address: string }) {
                 { label: "$10K impact ≈", value: impact10k === null ? "—" : `${impact10k.toFixed(2)}%` },
                 ...(totalTx > 0 ? [{ label: "Buy share", value: `${(((pool.buys24h ?? 0) / totalTx) * 100).toFixed(0)}%` }] : []),
               ]}
+            />
+            <SlippagePanel
+              loading={live.loading}
+              error={live.error}
+              rows={[1_000, 10_000].map((size) => {
+                const q = live.data?.quotes.find((x) => x.sizeUsd === size);
+                return { label: `$${size / 1_000}K`, estimate: estimatePriceImpact(size, pool.liquidityUsd), live: q?.impactPct ?? null, route: q?.route ?? [] };
+              })}
             />
             <ContractSafetyPanel
               loading={info.loading || onchain.loading}

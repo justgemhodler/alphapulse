@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { AlertTriangle, ArrowLeft, CircleCheck, CircleHelp, CircleX, ExternalLink, ScanSearch, ShieldCheck, TriangleAlert } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CircleCheck, CircleHelp, CircleX, ExternalLink, Route, ScanSearch, ShieldCheck, TriangleAlert } from "lucide-react";
 import type { PricePoint, SocialLink } from "@/lib/coingecko";
 import type { CheckStatus, ContractRiskResult, RiskTier, Signal } from "@/lib/riskEngine";
 import { changeColor, cn, formatPct, formatPrice, shortAddress } from "@/lib/utils";
@@ -324,6 +324,53 @@ export function ContractSafetyPanel({ loading, result, footnote }: { loading: bo
           {footnote && <div className="mt-3 text-[11px] leading-relaxed text-zinc-500">{footnote}</div>}
         </>
       )}
+    </Panel>
+  );
+}
+
+export interface SlippageRow {
+  label: string;
+  /** Constant-product estimate on this pool, in percent. */
+  estimate: number | null;
+  /** Live best-route impact from Jupiter, in percent. */
+  live: number | null;
+  route: string[];
+}
+
+const impactColor = (v: number | null) => (v === null ? "text-zinc-500" : v > 5 ? "text-red-400" : v > 1 ? "text-amber-400" : "text-emerald-400");
+const impactText = (v: number | null) => (v === null ? "—" : `${v < 0.01 ? "<0.01" : v.toFixed(2)}%`);
+
+/** This pool's AMM price-impact estimate next to a live Jupiter best-route quote. */
+export function SlippagePanel({ rows, loading, error }: { rows: SlippageRow[]; loading: boolean; error: string | null }) {
+  const last = rows[rows.length - 1];
+  return (
+    <Panel title="Slippage: Estimate vs Live Route" icon={<Route className="size-4 text-violet-300" />}>
+      <div className="overflow-hidden rounded-xl border border-white/[0.08]" data-slippage>
+        <table className="w-full text-xs">
+          <thead className="bg-white/[0.02] text-[10px] uppercase tracking-wider text-zinc-500">
+            <tr>
+              <th className="px-3 py-2 text-left font-medium">USDC buy</th>
+              <th className="px-3 py-2 text-right font-medium">This pool (est.)</th>
+              <th className="px-3 py-2 text-right font-medium">Best route (live)</th>
+            </tr>
+          </thead>
+          <tbody className="font-mono tabular-nums">
+            {rows.map((r) => (
+              <tr key={r.label} className="border-t border-white/[0.06]">
+                <td className="px-3 py-2 text-zinc-300">{r.label}</td>
+                <td className={cn("px-3 py-2 text-right font-semibold", impactColor(r.estimate))}>{impactText(r.estimate)}</td>
+                <td className={cn("px-3 py-2 text-right font-semibold", impactColor(r.live))}>
+                  {loading ? <span className="skeleton ml-auto inline-block h-3.5 w-12 align-middle" /> : impactText(r.live)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-3 text-[11px] leading-relaxed text-zinc-500">
+        {error ? `Live quote unavailable (${error}). ` : last?.route.length ? `Live ${last.label} route: ${last.route.join(" → ")}. ` : ""}
+        The estimate uses the constant-product formula on this pool&apos;s liquidity. The live quote is Jupiter&apos;s best route across all Solana DEXes, fetched when you open the page.
+      </p>
     </Panel>
   );
 }
