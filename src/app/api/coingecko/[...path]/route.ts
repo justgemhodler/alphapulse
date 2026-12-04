@@ -54,6 +54,8 @@ function json(body: string | unknown, status: number, cache: "LIVE" | "STALE" | 
       "content-type": "application/json; charset=utf-8",
       "cache-control": cache === "LIVE" ? `public, s-maxage=${REVALIDATE_SECONDS}, stale-while-revalidate=60` : "no-store",
       "x-alphapulse-cache": cache,
+      // Plan tier only (never the key), so the client can fetch more pages on Pro.
+      "x-alphapulse-tier": process.env.COINGECKO_API_TIER === "pro" ? "pro" : "demo",
       ...extra,
     },
   });

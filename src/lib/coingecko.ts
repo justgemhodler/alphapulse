@@ -21,6 +21,8 @@ export type CacheStatus = "LIVE" | "STALE" | "FALLBACK";
 export interface ApiResult<T> {
   data: T;
   cache: CacheStatus;
+  /** CoinGecko plan the server proxy is using. */
+  tier: "demo" | "pro";
 }
 
 export class CoinGeckoError extends Error {
@@ -47,7 +49,8 @@ export async function cgFetch<T>(path: string, signal?: AbortSignal): Promise<Ap
   }
   const header = res.headers.get("x-alphapulse-cache");
   const cache: CacheStatus = header === "STALE" || header === "FALLBACK" ? header : "LIVE";
-  return { data: (await res.json()) as T, cache };
+  const tier = res.headers.get("x-alphapulse-tier") === "pro" ? "pro" : "demo";
+  return { data: (await res.json()) as T, cache, tier };
 }
 
 /* ------------------------------------------------------------------------------------ */
@@ -462,16 +465,32 @@ export async function getSimplePrices(signal?: AbortSignal) {
   return cgFetch<SimplePriceResponse>(ENDPOINTS.simplePrice, signal);
 }
 
-/** API pages (20 pools each) fetched per list: 3 trending + 3 new = up to 120 pools. */
+/**
+ * API pages (20 pools each) fetched per list. Demo keys: 3 trending + 3 new = up to 120 pools.
+ * Pro keys (Analyst plan and up): all 10 pages GeckoTerminal serves per list = up to 400 pools.
+ */
 export const POOL_API_PAGES = 3;
+export const POOL_API_PAGES_PRO = 10;
 
-export async function getSolanaPools(signal?: AbortSignal): Promise<{ pools: SolanaPool[]; cache: CacheStatus }> {
-  const pages = Array.from({ length: POOL_API_PAGES }, (_, i) => i + 1);
-  const requests: Array<{ source: PoolSource; promise: Promise<ApiResult<PoolsResponse>> }> = [
+function poolRequests(from: number, to: number, signal?: AbortSignal) {
+  const pages = Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  return [
     ...pages.map((page) => ({ source: "trending" as const, promise: cgFetch<PoolsResponse>(ENDPOINTS.trendingPools(page), signal) })),
     ...pages.map((page) => ({ source: "new" as const, promise: cgFetch<PoolsResponse>(ENDPOINTS.newPools(page), signal) })),
   ];
-  const settled = await Promise.allSettled(requests.map((r) => r.promise));
+}
+
+export async function getSolanaPools(signal?: AbortSignal): Promise<{ pools: SolanaPool[]; cache: CacheStatus }> {
+  const requests: Array<{ source: PoolSource; promise: Promise<ApiResult<PoolsResponse>> }> = poolRequests(1, POOL_API_PAGES, signal);
+  let settled = await Promise.allSettled(requests.map((r) => r.promise));
+
+  // On a Pro key, fetch the remaining pages of both lists too.
+  const isPro = settled.some((r) => r.status === "fulfilled" && r.value.tier === "pro" && r.value.cache === "LIVE");
+  if (isPro) {
+    const more = poolRequests(POOL_API_PAGES + 1, POOL_API_PAGES_PRO, signal);
+    requests.push(...more);
+    settled = settled.concat(await Promise.allSettled(more.map((r) => r.promise)));
+  }
 
   const lists: SolanaPool[][] = [];
   const statuses: CacheStatus[] = [];
