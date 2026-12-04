@@ -59,6 +59,12 @@ async function chartReady(page, rec) {
 }
 
 // ---- Scene: Screener ---------------------------------------------------------------------------
+/** Screener beat time: start of the nth voiceover word matching `re`, plus `off`; `old` if not found. */
+const SW = (re, off, old, nth = 0) => {
+  const t = wordAt("screener", re, nth, NaN);
+  return Number.isFinite(t) ? t + off : old;
+};
+
 async function screener() {
   const page = await newPage();
   await page.goto(`${APP}/`, { waitUntil: "networkidle" });
@@ -73,60 +79,60 @@ async function screener() {
 
   await at(rec, 0.3);
   await hoverOn(page, kpis.nth(0));
-  await at(rec, 1.6);
+  await at(rec, SW(/^AlphaPulse/i, 0.0, 1.6, 0));
   await hoverOn(page, kpis.nth(1));
-  await at(rec, 2.6);
+  await at(rec, SW(/^(400|four)/i, -0.1, 2.6, 0));
   await hoverOn(page, kpis.nth(2));
   await studio(page, () => window.__studio.highlight('section[aria-label="Live market KPIs"] > div:nth-child(3)'));
-  await at(rec, 4.2);
+  await at(rec, SW(/^newly/i, 0.0, 4.2, 0));
   await hoverOn(page, kpis.nth(3));
-  await at(rec, 5.2);
+  await at(rec, SW(/^pools/i, 0.1, 5.2, 0));
   await studio(page, () => window.__studio.clearHighlights());
 
   const chips = page.getByRole("group", { name: "Filter by provider" });
   const chip = (name) => chips.getByRole("button", { name: new RegExp(`^${name}`) });
-  await at(rec, 5.7);
+  await at(rec, SW(/^(Ra|Rae|Ry)/i, -0.4, 5.7, 0));
   await clickOn(page, chip("Raydium"), { steps: 22 }); // "across Raydium"
-  await at(rec, 6.9);
+  await at(rec, SW(/^Orca/i, -0.2, 6.9, 0));
   await clickOn(page, chip("Orca"), { steps: 16 }); // "Orca"
-  await at(rec, 7.6);
+  await at(rec, SW(/^Meteora/i, -0.2, 7.6, 0));
   await clickOn(page, chip("Meteora"), { steps: 16 }); // "Meteora"
-  await at(rec, 8.2);
+  await at(rec, SW(/^Pump/i, -0.1, 8.2, 0));
   await clickOn(page, chip("PumpSwap"), { steps: 16 }); // "PumpSwap"
-  await at(rec, 9.2);
+  await at(rec, SW(/^more/i, 0.1, 9.2, 0));
   await clickOn(page, chips.getByRole("button", { name: "All", exact: true }), { steps: 16 }); // "and more"
 
-  await at(rec, 10.2);
+  await at(rec, SW(/^glance/i, -0.1, 10.2, 0));
   await smoothScroll(page, { top: 330, duration: 1100 });
   const row = page.locator("#screener tbody tr").nth(2);
-  await at(rec, 11.4);
+  await at(rec, SW(/^price/i, -0.1, 11.4, 0));
   await hoverOn(page, row.locator("td").nth(1));
-  await at(rec, 12.8);
+  await at(rec, SW(/^volume/i, -0.2, 12.8, 0));
   await hoverOn(page, row.locator("td").nth(4));
-  await at(rec, 13.8);
+  await at(rec, SW(/^liquidity/i, -0.1, 13.8, 0));
   await hoverOn(page, row.locator("td").nth(5));
-  await at(rec, 15.6);
+  await at(rec, SW(/^deterministic/i, 0.3, 15.6, 0));
   await hoverOn(page, row.locator("td").nth(6));
   await studio(page, () => {
     document.querySelectorAll("#screener tbody tr").forEach((tr, i) => i < 6 && window.__studio.highlight(tr.querySelectorAll("td")[6]?.firstElementChild));
   });
 
-  await at(rec, 17.0);
+  await at(rec, SW(/^score/i, -0.1, 17.0, 0));
   await studio(page, () => window.__studio.clearHighlights());
   await smoothScroll(page, { top: 90, duration: 700 });
   await clickOn(page, page.locator('input[aria-label="Search pools"]'), { steps: 22 });
   await typeSlow(page, "TRUMP", 110);
   await sleep(400);
   const trumpRow = page.locator("#screener tbody tr").filter({ hasText: "METEORA" }).filter({ hasText: "USDC" }).filter({ hasText: "TRUMP" }).first();
-  await at(rec, 19.6);
+  await at(rec, SW(/^like/i, -0.3, 19.6, 0));
   await clickOn(page, trumpRow.getByRole("link", { name: "Inspect" }), { steps: 30 });
   await detailReady(page, rec);
 
-  await at(rec, 21.3);
+  await at(rec, SW(/^Meteora/i, -0.1, 21.3, 1));
   await clickOn(page, page.locator("[data-chart-panel]").getByRole("tab", { name: "7D" }), { steps: 22 });
   await chartReady(page, rec);
 
-  await at(rec, 22.3);
+  await at(rec, SW(/^reveals/i, -0.1, 22.3, 0));
   await smoothScroll(page, { top: 300, duration: 900 });
   await studio(page, () => {
     const card = document.querySelector("[data-risk-breakdown]")?.closest("section");
@@ -134,13 +140,13 @@ async function screener() {
     window.__studio.zoom("main", card, 1.12);
   });
   await hoverOn(page, page.locator("[data-risk-callouts]"));
-  await at(rec, 25.6);
+  await at(rec, SW(/^factor/i, -0.4, 25.6, 0));
   await studio(page, () => {
     window.__studio.clearHighlights();
     window.__studio.highlight(document.querySelector("[data-risk-breakdown]"));
   });
   await hoverOn(page, page.locator("[data-risk-breakdown]"));
-  await at(rec, 27.3);
+  await at(rec, SW(/^instant/i, -0.5, 27.3, 0));
   await studio(page, () => {
     window.__studio.clearHighlights();
     window.__studio.zoom("main", null, 1);
@@ -148,7 +154,7 @@ async function screener() {
   await sleep(600);
   await page.evaluate(`window.__studio.highlight((${aiCardSrc})())`);
   await hoverOn(page, page.locator("text=AI Analysis").first());
-  await at(rec, 31.6);
+  await at(rec, voDuration("screener") + 2.2);
   await rec.stop();
   const d = rec.encode(path.join(CLIPS, "screener.mp4"), voDuration("screener") + OFF + 1.5);
   console.log(`screener clip: ${d.toFixed(2)}s`);
