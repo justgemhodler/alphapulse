@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ShieldCheck } from "lucide-react";
 import { getPool, getPoolOhlcv, getTokenInfo, peekPool, POOL_PERIOD_KEYS, POOL_PERIODS, type PoolPeriod, type PricePoint } from "@/lib/coingecko";
-import { estimatePriceImpact, generateMarketBrief, realizedVolatility, RISK_FACTOR_MAX } from "@/lib/riskEngine";
+import { calculateContractRisk, CONTRACT_FACTOR_MAX, estimatePriceImpact, generateMarketBrief, realizedVolatility, RISK_FACTOR_MAX } from "@/lib/riskEngine";
+import { getMintSafety } from "@/lib/mintSafety";
 import { solscanAccountUrl, solscanTokenUrl } from "@/lib/solana";
 import { changeColor, cn, formatPct, formatPrice, formatUsdCompact } from "@/lib/utils";
 import { useKeyedData } from "@/hooks/useKeyedData";
@@ -15,6 +15,7 @@ import {
   AboutText,
   AddressList,
   ChartPanel,
+  ContractSafetyPanel,
   DetailError,
   DetailGrid,
   DetailHeader,
@@ -66,6 +67,7 @@ export function PoolDetailView({ address }: { address: string }) {
   const pool = fresh.data ?? initial;
   const mint = pool?.baseToken.address ?? null;
   const info = useKeyedData(mint ? `info:${mint}` : null, (signal) => getTokenInfo(mint as string, signal));
+  const onchain = useKeyedData(mint ? `mint:${mint}` : null, (signal) => getMintSafety(mint as string, signal));
   const chart = useKeyedData(`ohlcv:${address}:${period}`, (signal) => getPoolOhlcv(address, period, signal));
   const s24 = useKeyedData(`ohlcv:${address}:24H`, (signal) => getPoolOhlcv(address, "24H", signal));
   const s7d = useKeyedData(`ohlcv:${address}:7D`, (signal) => getPoolOhlcv(address, "7D", signal));
@@ -81,9 +83,27 @@ export function PoolDetailView({ address }: { address: string }) {
     [pool],
   );
 
+  // Contract safety: mint/freeze authority and Token-2022 extensions read on-chain when available,
+  // holder data and the honeypot flag from CoinGecko.
+  const contract = useMemo(() => {
+    if (info.loading || onchain.loading) return null;
+    const ti = info.data;
+    const oc = onchain.data;
+    if (!ti && !oc) return null;
+    const activeFromCg = (renounced: boolean | null | undefined) => (renounced === null || renounced === undefined ? null : !renounced);
+    return calculateContractRisk({
+      mintAuthorityActive: oc ? oc.mintAuthority !== null : activeFromCg(ti?.mintAuthorityRenounced),
+      freezeAuthorityActive: oc ? oc.freezeAuthority !== null : activeFromCg(ti?.freezeAuthorityRenounced),
+      top10HoldersPct: ti?.top10HoldersPct ?? null,
+      holdersCount: ti?.holdersCount ?? null,
+      honeypot: ti?.honeypot ?? "unknown",
+      extensions: oc?.extensions ?? null,
+    });
+  }, [info.loading, info.data, onchain.loading, onchain.data]);
+
   // Freeze the AI input once: the fresh fetch (or the handoff if that failed) + price series + token safety.
   const aiPool = fresh.data ?? (fresh.error ? initial : null);
-  const aiReady = !!aiPool && !s24.loading && !s7d.loading && !info.loading;
+  const aiReady = !!aiPool && !s24.loading && !s7d.loading && !info.loading && !onchain.loading;
   const aiData = useMemo(() => {
     if (!aiReady || !aiPool) return null;
     const p = aiPool;
@@ -115,9 +135,20 @@ export function PoolDetailView({ address }: { address: string }) {
             verified: i.gtVerified,
           }
         : null,
+      onChainMint: onchain.data
+        ? {
+            program: onchain.data.program,
+            mintAuthorityActive: onchain.data.mintAuthority !== null,
+            freezeAuthorityActive: onchain.data.freezeAuthority !== null,
+            token2022Extensions: onchain.data.extensions,
+          }
+        : null,
       engineRisk: { score: p.risk.score, tier: p.risk.tier, factors: p.risk.factors, factorMax: RISK_FACTOR_MAX },
+      contractRisk: contract
+        ? { score: contract.score, tier: contract.tier, factors: contract.factors, factorMax: CONTRACT_FACTOR_MAX, criticalFlags: contract.critical }
+        : null,
     };
-  }, [aiReady, aiPool, info.data, s24.data, s7d.data, now]);
+  }, [aiReady, aiPool, info.data, onchain.data, contract, s24.data, s7d.data, now]);
   const ai = useAiAnalysis("pool", aiPool ? `${aiPool.baseToken.symbol}/${aiPool.quoteSymbol} on ${aiPool.dexLabel}` : "", aiData);
 
   if (!pool) {
@@ -207,28 +238,18 @@ export function PoolDetailView({ address }: { address: string }) {
                 ...(totalTx > 0 ? [{ label: "Buy share", value: `${(((pool.buys24h ?? 0) / totalTx) * 100).toFixed(0)}%` }] : []),
               ]}
             />
-            <Panel title="Token Safety" icon={<ShieldCheck className="size-4 text-violet-300" />}>
-              {info.loading ? (
-                <div className="space-y-2">
-                  <div className="skeleton h-4 w-full" />
-                  <div className="skeleton h-4 w-5/6" />
-                  <div className="skeleton h-4 w-4/6" />
-                </div>
-              ) : i ? (
-                <StatGrid
-                  items={[
-                    { label: "Holders", value: i.holdersCount?.toLocaleString() ?? "—" },
-                    { label: "Top-10 Share", value: i.top10HoldersPct === null ? "—" : `${i.top10HoldersPct.toFixed(1)}%`, className: (i.top10HoldersPct ?? 0) > 60 ? "text-amber-400" : undefined },
-                    { label: "Mint Authority", value: i.mintAuthorityRenounced === null ? "—" : i.mintAuthorityRenounced ? "Renounced" : "Active", className: i.mintAuthorityRenounced === false ? "text-red-400" : "text-emerald-400" },
-                    { label: "Freeze Authority", value: i.freezeAuthorityRenounced === null ? "—" : i.freezeAuthorityRenounced ? "Renounced" : "Active", className: i.freezeAuthorityRenounced === false ? "text-red-400" : "text-emerald-400" },
-                    { label: "Honeypot", value: i.honeypot === "unknown" ? "Unknown" : i.honeypot === "yes" ? "Flagged" : "No", className: i.honeypot === "yes" ? "text-red-400" : undefined },
-                    { label: "GT Score", value: i.gtScore === null ? "—" : `${i.gtScore.toFixed(0)}/100` },
-                  ]}
-                />
-              ) : (
-                <p className="text-sm text-zinc-500">Token safety data unavailable right now.</p>
-              )}
-            </Panel>
+            <ContractSafetyPanel
+              loading={info.loading || onchain.loading}
+              result={contract}
+              footnote={
+                <>
+                  {onchain.data
+                    ? `Mint and freeze authority read on-chain from the ${onchain.data.program === "token-2022" ? "Token-2022" : "SPL Token"} mint account.`
+                    : "Authority data from CoinGecko (on-chain check unavailable)."}{" "}
+                  Holder data from CoinGecko{i?.gtScore != null ? ` · GT Score ${i.gtScore.toFixed(0)}/100` : ""}.
+                </>
+              }
+            />
             <Panel title="Contracts">
               <AddressList
                 rows={[

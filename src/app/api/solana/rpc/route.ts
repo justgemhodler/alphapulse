@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { mainnetRpcUpstream } from "@/lib/server/solanaRpc";
 
 /**
  * Server-side Solana mainnet JSON-RPC proxy (Alchemy).
@@ -31,12 +32,6 @@ interface RpcRequest {
   params?: unknown;
 }
 
-function upstreamUrl(): string | null {
-  if (process.env.SOLANA_MAINNET_RPC_URL) return process.env.SOLANA_MAINNET_RPC_URL;
-  if (process.env.ALCHEMY_API_KEY) return `https://solana-mainnet.g.alchemy.com/v2/${process.env.ALCHEMY_API_KEY}`;
-  return null;
-}
-
 function rpcError(id: RpcRequest["id"], code: number, message: string) {
   return { jsonrpc: "2.0", id: id ?? null, error: { code, message } };
 }
@@ -63,7 +58,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(rpcError(blocked.id, -32601, `Method not allowed: ${blocked.method ?? "unknown"}`), { status: 403 });
   }
 
-  const url = upstreamUrl();
+  const url = mainnetRpcUpstream();
   if (!url) {
     return NextResponse.json(rpcError(calls[0].id, -32000, "Mainnet RPC not configured (set SOLANA_MAINNET_RPC_URL)"), { status: 503 });
   }

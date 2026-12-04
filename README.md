@@ -180,6 +180,8 @@ score = mint authority (0–25) + freeze authority (0–20) + top-10 concentrati
 
 **Critical flags:** a honeypot flag, a permanent delegate or a non-transferable mint lifts the score to at least **65 (HIGH)**, because each one can trap or take holders' tokens outright.
 
+**Verified on-chain:** mint authority, freeze authority and Token-2022 extensions are read straight from the token's mint account on Solana mainnet by `GET /api/solana/mint/<mint>` (`jsonParsed` `getAccountInfo` through the server-side RPC, cached for 5 minutes), so the score doesn't rely only on a third-party API. Holder count, top-10 share and the honeypot flag come from CoinGecko's `tokens/{mint}/info`. If the on-chain read fails, the CoinGecko authority fields are used instead and the panel says so.
+
 ### AI Market Brief
 
 `generateMarketBrief()` turns the score inputs into a readable brief. It is a transparent rule-based engine, not an LLM call. The brief covers:

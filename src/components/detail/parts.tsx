@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { AlertTriangle, ArrowLeft, ExternalLink, ScanSearch } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CircleCheck, CircleHelp, CircleX, ExternalLink, ScanSearch, ShieldCheck, TriangleAlert } from "lucide-react";
 import type { PricePoint, SocialLink } from "@/lib/coingecko";
-import type { RiskTier, Signal } from "@/lib/riskEngine";
+import type { CheckStatus, ContractRiskResult, RiskTier, Signal } from "@/lib/riskEngine";
 import { changeColor, cn, formatPct, formatPrice, shortAddress } from "@/lib/utils";
 import { CopyButton, RiskBadge, TierLabel, TokenAvatar } from "../ui";
 import { PeriodTabs } from "../PeriodTabs";
@@ -274,6 +274,57 @@ export function SignalList({ headline, rows }: { headline: string; rows: Array<{
         ))}
       </ul>
     </div>
+  );
+}
+
+const CHECK_STYLE: Record<CheckStatus, { icon: typeof CircleCheck; className: string }> = {
+  pass: { icon: CircleCheck, className: "text-emerald-400" },
+  warn: { icon: TriangleAlert, className: "text-amber-400" },
+  fail: { icon: CircleX, className: "text-red-400" },
+  unknown: { icon: CircleHelp, className: "text-zinc-500" },
+};
+
+/** Contract-safety score with its pass / warn / fail checks. */
+export function ContractSafetyPanel({ loading, result, footnote }: { loading: boolean; result: ContractRiskResult | null; footnote?: ReactNode }) {
+  return (
+    <Panel
+      title="Contract Safety"
+      icon={<ShieldCheck className="size-4 text-violet-300" />}
+      right={result ? <RiskBadge score={result.score} tier={result.tier} showLabel /> : null}
+    >
+      {loading ? (
+        <div className="space-y-2">
+          <div className="skeleton h-4 w-full" />
+          <div className="skeleton h-4 w-5/6" />
+          <div className="skeleton h-4 w-4/6" />
+        </div>
+      ) : !result ? (
+        <p className="text-sm text-zinc-500">Contract safety data unavailable right now.</p>
+      ) : (
+        <>
+          <ul className="space-y-2.5 text-sm" data-contract-checks>
+            {result.checks.map((c) => {
+              const { icon: Icon, className } = CHECK_STYLE[c.status];
+              return (
+                <li key={c.label} className="flex gap-2.5">
+                  <Icon className={cn("mt-0.5 size-4 shrink-0", className)} aria-label={c.status} />
+                  <span className="text-zinc-300">
+                    <span className="font-medium text-white">{c.label}: </span>
+                    {c.detail}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {result.critical.length > 0 && (
+            <p className="mt-3 rounded-md border border-red-500/20 bg-red-500/[0.06] px-3 py-2 text-xs text-red-300">
+              Critical flag: {result.critical.join(", ")}. Contract risk is raised to HIGH.
+            </p>
+          )}
+          {footnote && <div className="mt-3 text-[11px] leading-relaxed text-zinc-500">{footnote}</div>}
+        </>
+      )}
+    </Panel>
   );
 }
 
