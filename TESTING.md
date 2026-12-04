@@ -47,7 +47,7 @@ Tick each box once it passes. If something fails, write what happened under **Is
 - [ ] The Solscan / Solana Explorer link opens the transaction and shows the memo
 - [ ] After clearing browser storage and reconnecting the same wallet, the watchlist is restored
 - [ ] A different wallet does not restore someone else's watchlist
-- [ ] The shareable watchlist page opens from its link
+- [ ] The Watchlist page shows the latest on-chain record and links to its transaction
 
 ## 6. General
 
