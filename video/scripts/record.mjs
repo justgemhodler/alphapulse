@@ -1,10 +1,10 @@
 // Records the live app scenes, synced to voiceover word timestamps.
-// Usage: node video/scripts/record.mjs [screener|rwa|scanner|proof ...]   (APP_URL defaults to http://localhost:3470)
+// Usage: node video/scripts/record.mjs [screener|safety|rwa|scanner|proof ...]   (APP_URL defaults to http://localhost:3470)
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
 import { Recorder, clickOn, hoverOn, smoothScroll, typeSlow } from "./lib/recorder.mjs";
-import { VIDEO_ROOT, voDuration } from "./lib/vo.mjs";
+import { VIDEO_ROOT, voDuration, wordAt } from "./lib/vo.mjs";
 
 const APP = process.env.APP_URL || "http://localhost:3470";
 const OFF = 1.0; // voiceover starts 1s into each app scene
@@ -152,6 +152,54 @@ async function screener() {
   await rec.stop();
   const d = rec.encode(path.join(CLIPS, "screener.mp4"), voDuration("screener") + OFF + 1.5);
   console.log(`screener clip: ${d.toFixed(2)}s`);
+  await page.context().close();
+}
+
+// ---- Scene: Safety (live slippage + contract safety on the TRUMP/USDC pool page) -------------------
+async function safety() {
+  const page = await newPage();
+  const rec = new Recorder(page, path.join(CACHE, "frames-safety"));
+  await page.goto(`${APP}/`, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => document.querySelectorAll("#screener tbody tr").length > 10, null, { timeout: 60_000 });
+  const href = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll("#screener tbody tr")];
+    const row = rows.find((r) => /TRUMP/.test(r.textContent) && /USDC/.test(r.textContent) && /Meteora/i.test(r.textContent)) ?? rows.find((r) => /TRUMP/.test(r.textContent));
+    return row?.querySelector('a[href^="/token/"]')?.getAttribute("href") ?? null;
+  });
+  if (!href) throw new Error("safety: TRUMP pool not found in the screener");
+  await page.goto(`${APP}${href}`, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("[data-chart-panel] svg[role='img']", { timeout: 60_000 });
+  await page.waitForFunction(`(() => { const c = (${aiCardSrc})(); return c && /confidence|AI analysis unavailable/i.test(c.textContent || ""); })()`, null, { timeout: 120_000 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await noSkeleton(page, "[data-slippage]");
+  await page.waitForSelector("[data-contract-checks]", { timeout: 60_000 });
+  await sleep(300);
+
+  const yOf = (sel, pad) => page.evaluate(([s, p]) => {
+    const el = document.querySelector(s)?.closest("section");
+    return el ? Math.max(0, el.getBoundingClientRect().top + window.scrollY - p) : 0;
+  }, [sel, pad]);
+  const w = (re) => wordAt("safety", re, 0, 0);
+
+  await rec.start();
+  await at(rec, 0.1);
+  await smoothScroll(page, { top: await yOf("[data-slippage]", 140), duration: 1400 });
+  await at(rec, w(/^Estimated/i));
+  await studio(page, () => window.__studio.highlight(document.querySelector("[data-slippage]")?.closest("section")));
+  await hoverOn(page, page.locator("[data-slippage] tbody tr").first());
+  await at(rec, w(/^Jupiter/i));
+  await hoverOn(page, page.locator("[data-slippage] tbody tr").last());
+  await at(rec, w(/^Contract/i) - 0.3);
+  await studio(page, () => window.__studio.clearHighlights());
+  await smoothScroll(page, { top: await yOf("[data-contract-checks]", 120), duration: 1100 });
+  await studio(page, () => window.__studio.highlight(document.querySelector("[data-contract-checks]")?.closest("section")));
+  await hoverOn(page, page.locator("[data-contract-checks] li").first());
+  await at(rec, w(/^freeze/i));
+  await hoverOn(page, page.locator("[data-contract-checks] li").nth(1));
+  await at(rec, voDuration("safety") + 0.6);
+  await rec.stop();
+  const d = rec.encode(path.join(CLIPS, "safety.mp4"), voDuration("safety") + OFF + 1.0);
+  console.log(`safety clip: ${d.toFixed(2)}s`);
   await page.context().close();
 }
 
@@ -430,6 +478,7 @@ async function restore() {
 
 try {
   if (want("screener")) await screener();
+  if (want("safety")) await safety();
   if (want("rwa")) await rwa();
   if (want("scanner")) await scanner();
   if (want("proof")) await proof();

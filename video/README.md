@@ -1,6 +1,6 @@
 # AlphaPulse demo video
 
-A 2:45 hackathon / ad video built entirely from code. It has an AI voiceover, motion-graphics intro and outro, live screen recordings of the real app, burned-in captions and a synthesized music bed.
+A 2:58 hackathon / ad video built entirely from code. It has an AI voiceover, motion-graphics intro and outro, live screen recordings of the real app, burned-in captions and a synthesized music bed.
 
 **Output:** `video/out/AlphaPulse-demo.mp4` (1080p30, H.264/AAC, −14 LUFS), plus `AlphaPulse-demo-no-music.mp4` and `captions.srt`.
 
@@ -9,7 +9,8 @@ A 2:45 hackathon / ad video built entirely from code. It has an AI voiceover, mo
 | 0:00 | Hook & logo reveal | `scenes/motion.html` (intro) |
 | 0:21 | **Chapter 1 — Pool Screener** card | `scenes/motion.html` (chapter) |
 | 0:25 | Screener: provider chips (Raydium → Orca → Meteora → PumpSwap) as they're named, then Inspect TRUMP/USDC → full token page with 7D chart, impact, risk bars and AI | live recording |
-| 0:55 | **Chapter 2 — RWA & Tokenized Stocks** card | `scenes/motion.html` (chapter) |
+| 0:55 | Pool page deep-dive: Slippage (estimate vs live Jupiter route) and Contract Safety panels, highlighted as they're named | live recording |
+| 1:08 | **Chapter 2 — RWA & Tokenized Stocks** card | `scenes/motion.html` (chapter) |
 | 1:00 | RWA → Quant full asset page: 30D/1Y charts, AI, then the bridge "every asset opens as a full-page terminal…" | live recording |
 | 1:31 | **Chapter 3 — Wallet & On-Chain Proof** card | `scenes/motion.html` (chapter) |
 | 1:36 | Wallet Scanner: connect (auto-restore), scan, exposure, AI portfolio, bookmark, commit the readable `ALPHAPULSE_WL_V1` memo on Devnet | live recording |
@@ -26,7 +27,7 @@ pnpm build && pnpm start -p 3470           # app must be running for the recordi
 node video/scripts/voiceover.mjs           # OpenAI TTS (gpt-4o-mini-tts, voice "cedar") + Whisper word timings
 node video/scripts/burner.mjs              # Devnet burner wallet for the on-camera commit (needs a little Devnet SOL)
 pnpm dlx tsx video/scripts/prep-watchlist.mts  # reset the demo wallet's on-chain watchlist to 1 coin (keeps the memo under the size limit)
-node video/scripts/record.mjs              # screener, rwa, scanner, proof (synced to voiceover words)
+node video/scripts/record.mjs              # screener, safety, rwa, scanner, proof (synced to voiceover words)
 OUTRO_URL="your-demo-url · github.com/you/alphapulse" node video/scripts/render-motion.mjs
 node video/scripts/build.mjs               # crossfades, holds, voiceover, ducked music, captions → out/
 ```

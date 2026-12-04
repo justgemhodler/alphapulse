@@ -8,6 +8,10 @@
     "text": "On the main Screener, AlphaPulse tracks over one hundred live trending and newly listed Solana pools across Raydium, Orca, Meteora, PumpSwap and more. At a glance, traders see real-time price action, twenty-four-hour volume, pool liquidity depth, and our deterministic zero-to-one-hundred Risk Score. Clicking Inspect on any pair \u2014 like TRUMP over USDC on Meteora \u2014 reveals exact one-thousand and ten-thousand dollar price impact, a five-factor risk breakdown, and an instant AI market analysis."
   },
   {
+    "id": "safety",
+    "text": "Every pool page now goes deeper. Estimated slippage sits beside a live Jupiter best-route quote, and a Contract Safety score reads mint and freeze authority straight from the chain."
+  },
+  {
     "id": "rwa",
     "text": "Beyond meme and DEX pairs, AlphaPulse bridges traditional markets in the RWA and Stocks tracker. Here, users benchmark tokenized treasuries, gold, and real-world assets directly against Bitcoin and Solana \u2014 complete with seven-day sparklines, volatility tiers, and deep AI drawdown and liquidity analysis."
   },

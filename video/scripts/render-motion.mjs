@@ -14,7 +14,7 @@ fs.mkdirSync(CLIPS, { recursive: true });
 
 /** Chapter transition cards: VO line, card length = VO + lead + tail. */
 export const CHAPTERS = {
-  chapter1: { vo: "ch1", step: 1, title: "Pool Screener", subtitle: "Real-time risk scoring for 100+ Solana DEX pools" },
+  chapter1: { vo: "ch1", step: 1, title: "Pool Screener", subtitle: "Real-time risk scoring for up to 400 Solana DEX pools" },
   chapter2: { vo: "ch2", step: 2, title: "RWA &amp; Tokenized Stocks", subtitle: "Real-world assets benchmarked against BTC &amp; SOL" },
   chapter3: { vo: "ch3", step: 3, title: "Wallet &amp; On-Chain Proof", subtitle: "Audit long-tail exposure · commit proofs to Solana Devnet" },
 };

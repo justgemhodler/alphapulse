@@ -22,6 +22,7 @@ const SCENES = [
   { clip: "intro", vos: [{ id: "hook", at: 0.6 }] },
   { clip: "chapter1", vos: [{ id: "ch1", at: 0.35 }], transition: "slideleft" },
   { clip: "screener", vos: [{ id: "screener", at: 1.0 }], trimTo: 1.0 + voLen("screener") + VO_END_PAD, transition: "slideleft" },
+  { clip: "safety", vos: [{ id: "safety", at: 1.0 }], trimTo: 1.0 + voLen("safety") + 0.8, transition: "fade" },
   { clip: "chapter2", vos: [{ id: "ch2", at: 0.35 }], transition: "slideleft" },
   { clip: "rwa", vos: [{ id: "rwa", at: 1.0 }, { id: "rwa_bridge", at: 20.9 }], transition: "slideleft" },
   { clip: "chapter3", vos: [{ id: "ch3", at: 0.35 }], transition: "slideleft" },
