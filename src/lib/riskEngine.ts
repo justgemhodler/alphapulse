@@ -460,3 +460,187 @@ export function generateAssetAnalysis(input: AssetAnalysisInput): AssetAnalysis 
   const factors: AssetRiskFactors = { volatility: Math.round(volPts), liquidity: Math.round(liqPts), drawdown: Math.round(ddPts) };
   return { assetClass, headline, points, risk: { score, tier, volatilityPct, turnoverPct, rangePct, factors }, verdict };
 }
+
+/* ------------------------------------------------------------------------------------ */
+/* Contract safety                                                                        */
+/* ------------------------------------------------------------------------------------ */
+
+/** Token-2022 extensions that give the issuer power over holders' tokens. */
+export interface TokenExtensionFlags {
+  /** A permanent delegate can move or burn tokens from any account. */
+  permanentDelegate: boolean;
+  /** A transfer hook runs issuer-controlled code on every transfer. */
+  transferHook: boolean;
+  /** Highest configured transfer fee in basis points (null when there is none). */
+  transferFeeBps: number | null;
+  /** Tokens cannot be transferred at all. */
+  nonTransferable: boolean;
+  /** New token accounts start frozen. */
+  defaultFrozen: boolean;
+}
+
+export interface ContractRiskInput {
+  /** true = the mint authority can still create new supply. null = unknown. */
+  mintAuthorityActive: boolean | null;
+  /** true = the freeze authority can still freeze holders' accounts. null = unknown. */
+  freezeAuthorityActive: boolean | null;
+  /** Share of supply held by the 10 largest holders, in percent. */
+  top10HoldersPct: number | null;
+  holdersCount: number | null;
+  honeypot: "yes" | "no" | "unknown";
+  /** Token-2022 extension flags; null for classic SPL tokens or when unknown. */
+  extensions: TokenExtensionFlags | null;
+}
+
+export interface ContractRiskFactors {
+  mintAuthority: number;
+  freezeAuthority: number;
+  concentration: number;
+  holders: number;
+  extensions: number;
+  honeypot: number;
+}
+
+export const CONTRACT_FACTOR_MAX: ContractRiskFactors = {
+  mintAuthority: 25,
+  freezeAuthority: 20,
+  concentration: 20,
+  holders: 10,
+  extensions: 15,
+  honeypot: 10,
+};
+
+/** Critical flags put the token in the HIGH tier no matter what the other factors say. */
+export const CONTRACT_CRITICAL_FLOOR = 65;
+
+export type CheckStatus = "pass" | "warn" | "fail" | "unknown";
+
+export interface ContractCheck {
+  label: string;
+  status: CheckStatus;
+  detail: string;
+}
+
+export interface ContractRiskResult {
+  score: number;
+  tier: RiskTier;
+  factors: ContractRiskFactors;
+  checks: ContractCheck[];
+  /** Names of the critical flags that triggered the HIGH-tier floor. */
+  critical: string[];
+}
+
+/**
+ * Deterministic 0–100 contract-safety score for an SPL / Token-2022 mint.
+ *
+ *   score = mint authority (0–25) + freeze authority (0–20) + top-10 concentration (0–20)
+ *         + holder count (0–10) + Token-2022 extensions (0–15) + honeypot (0–10)
+ *
+ * A honeypot flag, a permanent delegate or a non-transferable mint raises the score to at
+ * least 65 (HIGH), because each one can trap or take holders' tokens outright.
+ */
+export function calculateContractRisk(input: ContractRiskInput): ContractRiskResult {
+  const { mintAuthorityActive, freezeAuthorityActive, top10HoldersPct, holdersCount, honeypot, extensions } = input;
+  const checks: ContractCheck[] = [];
+
+  const mintAuthority = mintAuthorityActive === null ? 8 : mintAuthorityActive ? CONTRACT_FACTOR_MAX.mintAuthority : 0;
+  checks.push(
+    mintAuthorityActive === null
+      ? { label: "Mint authority", status: "unknown", detail: "Couldn't confirm whether new supply can be minted." }
+      : mintAuthorityActive
+        ? { label: "Mint authority", status: "fail", detail: "Active — the issuer can still mint new supply and dilute holders." }
+        : { label: "Mint authority", status: "pass", detail: "Renounced — total supply is fixed." },
+  );
+
+  const freezeAuthority = freezeAuthorityActive === null ? 6 : freezeAuthorityActive ? CONTRACT_FACTOR_MAX.freezeAuthority : 0;
+  checks.push(
+    freezeAuthorityActive === null
+      ? { label: "Freeze authority", status: "unknown", detail: "Couldn't confirm whether accounts can be frozen." }
+      : freezeAuthorityActive
+        ? { label: "Freeze authority", status: "fail", detail: "Active — the issuer can freeze any holder's tokens." }
+        : { label: "Freeze authority", status: "pass", detail: "Renounced — holders' accounts can't be frozen." },
+  );
+
+  // Top-10 share: 20% or less = 0 pts, 80% or more = 20 pts, linear in between.
+  const concentration =
+    top10HoldersPct === null ? 8 : CONTRACT_FACTOR_MAX.concentration * clamp((top10HoldersPct - 20) / 60, 0, 1);
+  checks.push(
+    top10HoldersPct === null
+      ? { label: "Holder concentration", status: "unknown", detail: "Top-holder data unavailable." }
+      : {
+          label: "Holder concentration",
+          status: top10HoldersPct >= 60 ? "fail" : top10HoldersPct >= 35 ? "warn" : "pass",
+          detail: `Top 10 holders own ${top10HoldersPct.toFixed(1)}% of supply.`,
+        },
+  );
+
+  const holders =
+    holdersCount === null ? 4 : holdersCount < 100 ? 10 : holdersCount < 1_000 ? 6 : holdersCount < 10_000 ? 3 : 0;
+  checks.push(
+    holdersCount === null
+      ? { label: "Holder count", status: "unknown", detail: "Holder count unavailable." }
+      : {
+          label: "Holder count",
+          status: holdersCount < 100 ? "fail" : holdersCount < 1_000 ? "warn" : "pass",
+          detail: `${holdersCount.toLocaleString("en-US")} holders.`,
+        },
+  );
+
+  const critical: string[] = [];
+  let extPts = 0;
+  if (extensions) {
+    const found: string[] = [];
+    if (extensions.permanentDelegate) {
+      extPts += 15;
+      found.push("permanent delegate (can move or burn anyone's tokens)");
+      critical.push("permanent delegate");
+    }
+    if (extensions.nonTransferable) {
+      extPts += 15;
+      found.push("non-transferable");
+      critical.push("non-transferable");
+    }
+    if (extensions.transferHook) {
+      extPts += 10;
+      found.push("transfer hook (issuer code runs on every transfer)");
+    }
+    if (extensions.defaultFrozen) {
+      extPts += 10;
+      found.push("new accounts start frozen");
+    }
+    if (extensions.transferFeeBps !== null && extensions.transferFeeBps > 0) {
+      extPts += extensions.transferFeeBps >= 500 ? 15 : 8;
+      found.push(`${(extensions.transferFeeBps / 100).toFixed(2)}% transfer fee`);
+    }
+    checks.push(
+      found.length === 0
+        ? { label: "Token-2022 extensions", status: "pass", detail: "No risky extensions enabled." }
+        : { label: "Token-2022 extensions", status: critical.length > 0 ? "fail" : "warn", detail: `Enabled: ${found.join(", ")}.` },
+    );
+  }
+  const extensionPts = Math.min(CONTRACT_FACTOR_MAX.extensions, extPts);
+
+  const honeypotPts = honeypot === "yes" ? CONTRACT_FACTOR_MAX.honeypot : 0;
+  if (honeypot === "yes") critical.push("honeypot");
+  checks.push(
+    honeypot === "yes"
+      ? { label: "Honeypot", status: "fail", detail: "Flagged as a honeypot — selling may be blocked." }
+      : honeypot === "no"
+        ? { label: "Honeypot", status: "pass", detail: "Not flagged as a honeypot." }
+        : { label: "Honeypot", status: "unknown", detail: "No honeypot check available." },
+  );
+
+  const raw = mintAuthority + freezeAuthority + concentration + holders + extensionPts + honeypotPts;
+  let score = clamp(Math.round(raw), 0, 100);
+  if (critical.length > 0) score = Math.max(score, CONTRACT_CRITICAL_FLOOR);
+
+  const factors: ContractRiskFactors = {
+    mintAuthority: Math.round(mintAuthority),
+    freezeAuthority: Math.round(freezeAuthority),
+    concentration: Math.round(concentration),
+    holders: Math.round(holders),
+    extensions: Math.round(extensionPts),
+    honeypot: Math.round(honeypotPts),
+  };
+  return { score, tier: riskTier(score), factors, checks, critical };
+}

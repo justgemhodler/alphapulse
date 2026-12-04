@@ -160,6 +160,26 @@ score = liquidity (0–35) + volatility (0–25) + turnover (0–15) + age (0–
 
 `Long-Tail Exposure % = Σ value(long-tail holdings) / Σ value(priced holdings)`
 
+### Contract safety score
+
+`calculateContractRisk()` scores the token contract itself, separately from the market score above. Market risk asks "can I trade this?"; contract risk asks "can the issuer hurt holders?".
+
+```
+score = mint authority (0–25) + freeze authority (0–20) + top-10 concentration (0–20)
+      + holder count (0–10) + Token-2022 extensions (0–15) + honeypot (0–10)
+```
+
+| Factor | Rule |
+| --- | --- |
+| **Mint authority** (25) | Active = 25 · renounced = 0 · unknown = 8 |
+| **Freeze authority** (20) | Active = 20 · renounced = 0 · unknown = 6 |
+| **Top-10 concentration** (20) | `20 × clamp((top10% − 20) / 60, 0, 1)`. 20% or less = 0, 80% or more = 20 |
+| **Holder count** (10) | <100 = 10 · <1,000 = 6 · <10,000 = 3 · more = 0 |
+| **Token-2022 extensions** (15) | Permanent delegate 15 · non-transferable 15 · transfer hook 10 · default-frozen accounts 10 · transfer fee 8 (15 if ≥ 5%), capped at 15 |
+| **Honeypot** (10) | Flagged = 10 |
+
+**Critical flags:** a honeypot flag, a permanent delegate or a non-transferable mint lifts the score to at least **65 (HIGH)**, because each one can trap or take holders' tokens outright.
+
 ### AI Market Brief
 
 `generateMarketBrief()` turns the score inputs into a readable brief. It is a transparent rule-based engine, not an LLM call. The brief covers:
