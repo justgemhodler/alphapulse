@@ -1,5 +1,7 @@
 # AlphaPulse
 
+[![CI](https://github.com/justgemhodler/alphapulse/actions/workflows/ci.yml/badge.svg)](https://github.com/justgemhodler/alphapulse/actions/workflows/ci.yml)
+
 **Solana long-tail & RWA analytics platform** built for **Long Tail: A Solana Hackathon** (CoinGecko API × Superteam).
 
 **Live app:** https://alphapulse.site
@@ -276,11 +278,13 @@ pnpm build && pnpm start
 
 ```bash
 pnpm test         # risk engine unit tests (Node's built-in test runner, no extra dependencies)
-pnpm typecheck    # tsc --noEmit
+pnpm typecheck    # next typegen && tsc --noEmit
 pnpm lint
 ```
 
 `src/lib/riskEngine.test.ts` covers the pool score (every factor band, missing-data defaults, the 0–100 cap and the worked example that scores 58), price impact, realized volatility, RWA classification, the contract safety score with its critical-flag floor, and Token-2022 extension parsing. It needs Node 22.18+ or 23.6+, which run TypeScript directly.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs lint, typecheck and tests on every push to `main` and on pull requests.
 
 ### Environment variables
 
