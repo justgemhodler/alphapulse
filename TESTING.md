@@ -1,6 +1,6 @@
 # AlphaPulse QA Checklist
 
-Manual test pass for the live app at https://alphapulse.yasinahmed.xyz.
+Manual test pass for the live app at https://alphapulse.site.
 
 **Tester:**
 **Date:**

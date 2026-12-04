@@ -2,6 +2,8 @@
 
 **Solana long-tail & RWA analytics platform** built for **Long Tail: A Solana Hackathon** (CoinGecko API × Superteam).
 
+**Live app:** https://alphapulse.site
+
 AlphaPulse helps traders find their way through the Solana long tail safely. It:
 
 - scores every trending and newly launched Solana DEX pool for **liquidity and volatility risk (0–100)**
